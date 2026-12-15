@@ -47,3 +47,4 @@ app.*.map.json
 # Release binaries and golden-test failure output
 /release/**/*.apk
 /test/failures/
+/test/goldens/
