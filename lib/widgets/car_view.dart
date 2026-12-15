@@ -1,0 +1,583 @@
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+
+import '../services/drive_tracker.dart';
+
+import '../services/settings.dart';
+import 'dash_card.dart';
+
+/// Paints of the built-in Toyota Aqua photo (assets/cars/aqua_photo/).
+class AquaPaint {
+  const AquaPaint(this.name, this.label, this.color);
+  final String name;
+  final String label;
+  final Color color;
+
+  String get asset => 'assets/cars/aqua_photo/$name.webp';
+}
+
+const aquaPaints = <AquaPaint>[
+  AquaPaint('blue', 'Blue metallic', Color(0xFF2F6DB5)),
+  AquaPaint('red', 'Super red V', Color(0xFFC8283A)),
+  AquaPaint('orange', 'Orange metallic', Color(0xFFE0703A)),
+  AquaPaint('yellow', 'Yellow', Color(0xFFE0B83A)),
+  AquaPaint('lime', 'Lime green metallic', Color(0xFFA6C24A)),
+  AquaPaint('plum', 'Purple metallic', Color(0xFF6A4470)),
+  AquaPaint('darkplum', 'Dark red mica', Color(0xFF3E2440)),
+  AquaPaint('white', 'Super white II', Color(0xFFEDEDEF)),
+  AquaPaint('silver', 'Silver metallic', Color(0xFFB4B6BA)),
+  AquaPaint('grey', 'Gray metallic', Color(0xFF5E5E62)),
+  AquaPaint('black', 'Black mica', Color(0xFF1E1E22)),
+];
+
+AquaPaint? aquaPaint(String? name) {
+  for (final p in aquaPaints) {
+    if (p.name == name) return p;
+  }
+  return null;
+}
+
+/// The car on the home screen: your own photo, or the built-in Toyota Aqua
+/// photo in the chosen paint.
+class CarView extends StatelessWidget {
+  const CarView({
+    super.key,
+    required this.color,
+    required this.night,
+    this.motion = CarMotion.still,
+  });
+
+  final Color color;
+  final bool night;
+
+  /// Wheel turn and body movement while driving.
+  final CarMotion motion;
+
+  @override
+  Widget build(BuildContext context) {
+    final own = AppSettings.instance.carImagePath;
+    if (own != null && File(own).existsSync()) {
+      // Your own photo: the whole picture tilts (its wheels can't be found).
+      return Transform.translate(
+        offset: Offset(0, motion.lift * 0.5),
+        child: Transform.rotate(
+          angle: motion.pitch,
+          origin: const Offset(0, 40),
+          child: _Photo(
+            image: FileImage(File(own)),
+            id: own,
+            flip: AppSettings.instance.carImageFlip,
+          ),
+        ),
+      );
+    }
+    final paint = aquaPaint(AppSettings.instance.carPhoto);
+    if (paint != null) {
+      if (motion.isStill) {
+        return _Photo(
+          image: AssetImage(paint.asset),
+          id: paint.asset,
+          flip: false,
+        );
+      }
+      return _MovingAqua(image: AssetImage(paint.asset), motion: motion);
+    }
+    // No picture chosen yet.
+    return AspectRatio(
+      aspectRatio: 320 / 120,
+      child: Center(
+        child: Icon(
+          Icons.directions_car_outlined,
+          size: 64,
+          color: Theme.of(context).colorScheme.outlineVariant,
+        ),
+      ),
+    );
+  }
+}
+
+/// How the car on screen moves at one moment.
+class CarMotion {
+  const CarMotion({this.wheelAngle = 0, this.pitch = 0, this.lift = 0});
+
+  /// Wheel turn in radians.
+  final double wheelAngle;
+
+  /// Body tilt in radians: positive dips the nose (car faces right).
+  final double pitch;
+
+  /// Body rise in photo pixels (1200 px wide picture): negative is up.
+  final double lift;
+
+  static const still = CarMotion();
+  bool get isStill => wheelAngle == 0 && pitch == 0 && lift == 0;
+}
+
+/// The built-in Aqua photo in layers so it can move like a real car: the
+/// wheel wells stay put, the tyres turn, and the body (with the wheels cut
+/// out) tilts and bounces on its springs above them.
+class _MovingAqua extends StatelessWidget {
+  const _MovingAqua({required this.image, required this.motion});
+
+  final ImageProvider image;
+  final CarMotion motion;
+
+  // Measured on the 1200 × 474 photos (every paint is the same picture).
+  static const _w = 1200.0, _h = 474.0;
+  static const _wheels = [Offset(191, 381), Offset(968, 381)];
+  static const _tyre = 90.0, _hole = 92.0, _well = 114.0;
+  static const _pivot = Offset(580, 381);
+
+  @override
+  Widget build(BuildContext context) => AspectRatio(
+    aspectRatio: _w / _h,
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final k = box.maxWidth / _w;
+        Widget photo() => Image(
+          image: image,
+          width: _w * k,
+          height: _h * k,
+          gaplessPlayback: true,
+          filterQuality: FilterQuality.medium,
+        );
+        // A round piece of the photo around [c], turned by [angle].
+        Widget disc(Offset c, double r, double angle) => Positioned(
+          left: (c.dx - r) * k,
+          top: (c.dy - r) * k,
+          width: 2 * r * k,
+          height: 2 * r * k,
+          child: ClipOval(
+            child: Transform.rotate(
+              angle: angle,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                    left: -(c.dx - r) * k,
+                    top: -(c.dy - r) * k,
+                    width: _w * k,
+                    height: _h * k,
+                    child: photo(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(child: CustomPaint(painter: _PhotoShadowPainter())),
+            for (final c in _wheels) disc(c, _well, 0),
+            for (final c in _wheels) disc(c, _tyre, motion.wheelAngle),
+            Transform.translate(
+              offset: Offset(0, motion.lift * k),
+              child: Transform.rotate(
+                angle: motion.pitch,
+                origin: Offset(
+                  (_pivot.dx - _w / 2) * k,
+                  (_pivot.dy - _h / 2) * k,
+                ),
+                child: ClipPath(clipper: _WheelHoles(k), child: photo()),
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+/// The whole photo except the two tyres.
+class _WheelHoles extends CustomClipper<Path> {
+  _WheelHoles(this.k);
+  final double k;
+
+  @override
+  Path getClip(Size size) {
+    final p = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size);
+    for (final c in _MovingAqua._wheels) {
+      p.addOval(Rect.fromCircle(center: c * k, radius: _MovingAqua._hole * k));
+    }
+    return p;
+  }
+
+  @override
+  bool shouldReclip(_WheelHoles old) => old.k != k;
+}
+
+/// A car photo (the driver's own or the built-in Aqua), with a ground shadow.
+class _Photo extends StatelessWidget {
+  const _Photo({required this.image, required this.id, required this.flip});
+
+  final ImageProvider image;
+  final String id;
+  final bool flip;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Positioned.fill(child: CustomPaint(painter: _PhotoShadowPainter())),
+      Transform.flip(
+        flipX: flip,
+        child: Image(
+          image: image,
+          key: ValueKey(id),
+          gaplessPlayback: true,
+          filterQuality: FilterQuality.medium,
+          errorBuilder: (_, _, _) => const AspectRatio(
+            aspectRatio: 2.4,
+            child: Center(child: Icon(Icons.broken_image_outlined, size: 64)),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class _PhotoShadowPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(size.width * 0.5, size.height * 0.93),
+        width: size.width * 0.98,
+        height: size.height * 0.1,
+      ),
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.5)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, size.width * 0.015),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PhotoShadowPainter old) => false;
+}
+
+/// The car on a glossy floor: car, orange floor light streak, and a faded
+/// mirror reflection underneath. While driving the wheels turn, the body
+/// moves on its springs and, at night, the road slides past in the lights.
+class CarStage extends StatefulWidget {
+  const CarStage({super.key, required this.color, required this.night});
+
+  final Color color;
+  final bool night;
+
+  /// Off in screenshot tests, so every picture comes out the same.
+  static bool animate = true;
+
+  /// When set, every car on screen plays a short pretend drive (pull away,
+  /// cruise, brake) so the movement can be seen while parked.
+  static final demoStart = ValueNotifier<DateTime?>(null);
+  static const demoLength = Duration(seconds: 13);
+
+  static void playDemo() {
+    final start = DateTime.now();
+    demoStart.value = start;
+    Future.delayed(demoLength, () {
+      if (demoStart.value == start) demoStart.value = null;
+    });
+  }
+
+  /// Speed (m/s) and acceleration (m/s²) [t] seconds into the pretend drive.
+  static (double, double) demoAt(double t) {
+    const top = 50 / 3.6;
+    if (t < 1) return (0, 0);
+    if (t < 5) return (top * (t - 1) / 4, top / 4); // pull away
+    if (t < 8.5) return (top, 0); // cruise
+    if (t < 11) return (top * (1 - (t - 8.5) / 2.5), -top / 2.5); // brake
+    return (0, 0);
+  }
+
+  @override
+  State<CarStage> createState() => _CarStageState();
+}
+
+class _CarStageState extends State<CarStage>
+    with SingleTickerProviderStateMixin {
+  static const _reflection = 0.22; // share of car height shown mirrored
+
+  Ticker? _ticker; // made the first time the car moves
+  Duration _last = Duration.zero;
+  final _drive = DriveTracker.instance;
+  final _settings = AppSettings.instance;
+
+  // Speed and acceleration from the GPS (about once a second)
+  double _speed = 0; // m/s
+  double _accel = 0; // m/s²
+  DateTime _speedAt = DateTime.now();
+
+  // State drawn on screen
+  double _wheel = 0, _road = 0, _bouncePhase = 0;
+  double _pitch = 0, _pitchVel = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _drive.addListener(_onSpeed);
+    _settings.addListener(_onSettings);
+    CarStage.demoStart.addListener(_onDemo);
+    _speed = _drive.speedKmh / 3.6;
+    _wake();
+  }
+
+  @override
+  void dispose() {
+    _drive.removeListener(_onSpeed);
+    _settings.removeListener(_onSettings);
+    CarStage.demoStart.removeListener(_onDemo);
+    _ticker?.dispose();
+    super.dispose();
+  }
+
+  void _onSettings() => _wake();
+
+  void _onDemo() {
+    if (CarStage.demoStart.value == null) {
+      // Back to the real speed.
+      _speed = _drive.speedKmh / 3.6;
+      _accel = 0;
+    }
+    _wake();
+  }
+
+  void _onSpeed() {
+    if (CarStage.demoStart.value != null) return;
+    final now = DateTime.now();
+    final v = _drive.speedKmh / 3.6;
+    final dt = now.difference(_speedAt).inMilliseconds / 1000;
+    if (dt > 0.15) {
+      _accel = ((v - _speed) / dt).clamp(-8.0, 8.0);
+      _speedAt = now;
+    }
+    _speed = v;
+    _wake();
+  }
+
+  bool get _moves =>
+      _settings.turningWheels || _settings.bodyMovement || _nightRoad;
+  bool get _nightRoad => _settings.nightRoad && widget.night;
+
+  void _wake() {
+    if (!CarStage.animate || !mounted) return;
+    final demo = CarStage.demoStart.value != null;
+    if (demo || (_moves && (_speed > 0.3 || _pitch.abs() > 0.0005))) {
+      final ticker = _ticker ??= createTicker(_tick);
+      if (!ticker.isActive) {
+        _last = Duration.zero;
+        ticker.start();
+      }
+    }
+  }
+
+  void _tick(Duration t) {
+    final dt = _last == Duration.zero
+        ? 1 / 60
+        : ((t - _last).inMicroseconds / 1e6).clamp(0.0, 0.1);
+    _last = t;
+    final s = _settings;
+    // The GPS gives speed once a second: without a new reading for a while,
+    // the car is no longer speeding up or slowing down.
+    final demo = CarStage.demoStart.value;
+    if (demo != null) {
+      final t = DateTime.now().difference(demo).inMilliseconds / 1000;
+      final (v, a) = CarStage.demoAt(t);
+      _speed = v;
+      _accel = a;
+    } else if (DateTime.now().difference(_speedAt).inMilliseconds > 2500) {
+      _accel = 0;
+    }
+
+    // Wheels: real turning (0.3 m tyre radius), capped so they don't strobe.
+    _wheel += math.min(_speed / 0.3, 9.0) * dt;
+    _road += _speed * dt;
+
+    // Body on a spring: braking dips the nose, pulling away sinks the back.
+    final amount = _accel < 0 ? s.brakeDive : s.accelSquat;
+    final target = s.bodyMovement
+        ? (-_accel * 0.008 * amount / 100).clamp(-0.035, 0.035)
+        : 0.0;
+    _pitchVel += ((target - _pitch) * 40 - _pitchVel * 7) * dt;
+    _pitch += _pitchVel * dt;
+    _bouncePhase += dt * (6 + _speed * 0.25);
+
+    setState(() {});
+    if (demo == null &&
+        _speed <= 0.3 &&
+        _pitch.abs() < 0.0005 &&
+        _pitchVel.abs() < 0.001) {
+      _pitch = 0;
+      _pitchVel = 0;
+      _ticker?.stop();
+      setState(() {});
+    }
+  }
+
+  CarMotion get _motion {
+    if (!CarStage.animate) return CarMotion.still;
+    final s = _settings;
+    final moving = (_speed / 8).clamp(0.0, 1.0);
+    final bounce = s.bodyMovement
+        ? (math.sin(_bouncePhase) * 0.6 + math.sin(_bouncePhase * 2.7) * 0.4) *
+              4.0 *
+              moving *
+              s.roadBounce /
+              100
+        : 0.0;
+    return CarMotion(
+      wheelAngle: s.turningWheels ? _wheel % (2 * math.pi) : 0,
+      pitch: _pitch,
+      lift: bounce.clamp(-6.0, 6.0),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final night = widget.night;
+    final car = CarView(color: widget.color, night: night, motion: _motion);
+    final road = CarStage.animate && _nightRoad && _speed > 0.3;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        car,
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            ClipRect(
+              child: Align(
+                alignment: Alignment.topCenter,
+                heightFactor: _reflection,
+                child: ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (r) => LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0, _reflection],
+                    colors: [
+                      Colors.white.withValues(alpha: night ? 0.22 : 0.28),
+                      Colors.transparent,
+                    ],
+                  ).createShader(r),
+                  child: Transform.flip(flipY: true, child: car),
+                ),
+              ),
+            ),
+            if (road)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(painter: _NightRoadPainter(_road)),
+                ),
+              ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: -10,
+              height: 20,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: night ? 1 : 0),
+                duration: const Duration(milliseconds: 600),
+                builder: (_, n, _) =>
+                    CustomPaint(painter: _FloorLightPainter(n)),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Lane marks sliding backwards through the pool of the headlights.
+class _NightRoadPainter extends CustomPainter {
+  _NightRoadPainter(this.metres);
+
+  final double metres;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    // Pool of light ahead of the car (the car faces right).
+    final pool = Rect.fromLTWH(w * 0.45, 0, w * 0.75, h * 1.2);
+    canvas.drawOval(
+      pool,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            const Color(0xFFFFF3D6).withValues(alpha: 0.22),
+            const Color(0xFFFFF3D6).withValues(alpha: 0),
+          ],
+        ).createShader(pool),
+    );
+    // Dashes 3 m long every 9 m; 1 m of road is 110 px of the 1000 px stage.
+    final scale = w / 1000 * 110;
+    final gap = 9 * scale, dash = 3 * scale;
+    final y = h * 0.55;
+    var x = -((metres * scale) % gap);
+    final fade = LinearGradient(
+      colors: [
+        Colors.white.withValues(alpha: 0),
+        Colors.white.withValues(alpha: 0.05),
+        Colors.white.withValues(alpha: 0.75),
+        Colors.white.withValues(alpha: 0),
+      ],
+      stops: const [0, 0.45, 0.8, 1],
+    ).createShader(Rect.fromLTWH(0, 0, w, h));
+    final p = Paint()..shader = fade;
+    while (x < w) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x, y - 2, dash, 4),
+          const Radius.circular(2),
+        ),
+        p,
+      );
+      x += gap;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_NightRoadPainter old) => old.metres != metres;
+}
+
+/// Thin orange light line on the floor that fades out at both ends.
+class _FloorLightPainter extends CustomPainter {
+  _FloorLightPainter(this.night) : tint = accent;
+
+  final double night;
+  final Color tint;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final y = size.height / 2;
+    final rect = Rect.fromLTWH(0, y - 1, size.width, 2);
+    final fade = LinearGradient(
+      colors: [
+        tint.withValues(alpha: 0),
+        tint,
+        tint,
+        tint.withValues(alpha: 0),
+      ],
+      stops: const [0, 0.3, 0.7, 1],
+    );
+    // Soft glow
+    canvas.drawRect(
+      Rect.fromLTWH(0, y - 5, size.width, 10),
+      Paint()
+        ..shader = fade.createShader(rect)
+        ..color = Colors.white.withValues(alpha: 0.35 + 0.35 * night)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+    );
+    // Core line
+    canvas.drawRect(rect, Paint()..shader = fade.createShader(rect));
+  }
+
+  @override
+  bool shouldRepaint(_FloorLightPainter old) =>
+      old.night != night || old.tint != tint;
+}
