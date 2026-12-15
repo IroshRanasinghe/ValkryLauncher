@@ -720,6 +720,9 @@ class _LookPage extends StatelessWidget {
           ),
           SettingsRow(
             title: 'Accent colour',
+            subtitle: s.christmasOn
+                ? 'Festive red while the Christmas theme is on'
+                : null,
             child: SettingsPills<AccentChoice>(
               values: AccentChoice.values,
               selected: s.accentChoice,
@@ -728,6 +731,23 @@ class _LookPage extends StatelessWidget {
               onSelect: (a) => s.accentChoice = a,
             ),
           ),
+          SettingsRow(
+            title: 'Christmas theme',
+            subtitle: 'Festive red and pine green with falling snow',
+            child: SettingsPills<FestiveTheme>(
+              values: FestiveTheme.values,
+              selected: s.festiveTheme,
+              label: (f) => f.label,
+              onSelect: (f) => s.festiveTheme = f,
+            ),
+          ),
+          if (s.festiveTheme != FestiveTheme.off)
+            SettingsSwitch(
+              title: 'Falling snow',
+              subtitle: 'Gentle snow behind the home screen cards',
+              value: s.christmasSnow,
+              onChanged: (v) => s.christmasSnow = v,
+            ),
           SettingsRow(
             title: 'Speed dial',
             child: SettingsPills<bool>(

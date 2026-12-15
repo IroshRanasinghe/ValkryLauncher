@@ -187,6 +187,8 @@ Future<void> shoot(
   SharedPreferences.setMockInitialValues({
     'flutter.setupSeen': true,
     'flutter.setupPillHidden': true,
+    // Christmas is automatic in season; keep the screenshots the same all year.
+    'flutter.festiveTheme': 'off',
     ...prefs.map((k, v) => MapEntry('flutter.$k', v)),
   });
   await AppSettings.load();

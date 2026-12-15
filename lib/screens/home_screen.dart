@@ -18,6 +18,7 @@ import '../widgets/dock.dart';
 import '../widgets/door_status.dart';
 import '../widgets/message_popup.dart';
 import '../widgets/notice_banner.dart';
+import '../widgets/snowfall.dart';
 import '../widgets/home_cards.dart';
 import 'apps_screen.dart';
 import 'halo_layout.dart';
@@ -120,21 +121,40 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   : LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: night
-                          ? const [
-                              Color(0xFF0B0F17),
-                              Color(0xFF151B26),
-                              Color(0xFF07090D),
-                            ]
-                          : const [
-                              Color(0xFFF3F5F8),
-                              Color(0xFFE3E7EE),
-                              Color(0xFFC9CFD9),
-                            ],
+                      colors: switch ((
+                        night,
+                        AppSettings.instance.christmasOn,
+                      )) {
+                        // Christmas: deep pine at night, frosty by day.
+                        (true, true) => const [
+                          Color(0xFF0A1A14),
+                          Color(0xFF12261D),
+                          Color(0xFF07100C),
+                        ],
+                        (false, true) => const [
+                          Color(0xFFF4F7F5),
+                          Color(0xFFE2ECE6),
+                          Color(0xFFCADBD1),
+                        ],
+                        (true, false) => const [
+                          Color(0xFF0B0F17),
+                          Color(0xFF151B26),
+                          Color(0xFF07090D),
+                        ],
+                        (false, false) => const [
+                          Color(0xFFF3F5F8),
+                          Color(0xFFE3E7EE),
+                          Color(0xFFC9CFD9),
+                        ],
+                      },
                     ),
             ),
             child: Stack(
               children: [
+                // Behind the cards, so the snow never hides what's on them.
+                if (AppSettings.instance.christmasOn &&
+                    AppSettings.instance.christmasSnow)
+                  Positioned.fill(child: Snowfall(night: night)),
                 SafeArea(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),

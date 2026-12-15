@@ -51,6 +51,26 @@ enum AccentChoice {
   final Color? color;
 }
 
+/// Seasonal decoration. Auto turns Christmas on from 1 December to 6 January.
+enum FestiveTheme {
+  off('Off'),
+  auto('Auto (Dec – 6 Jan)'),
+  christmas('Christmas');
+
+  const FestiveTheme(this.label);
+  final String label;
+}
+
+/// Festive red used as the accent while the Christmas theme is on.
+const christmasRed = Color(0xFFD62839);
+
+/// Pine green that goes with [christmasRed].
+const christmasGreen = Color(0xFF1E7A46);
+
+/// The Christmas season: 1 December to 6 January (Twelfth Night).
+bool isChristmasSeason(DateTime d) =>
+    d.month == 12 || (d.month == 1 && d.day <= 6);
+
 enum DockStyle { appIcons, lineIcons }
 
 /// How much the car on screen moves: braking dive, pull-away squat and road
@@ -352,7 +372,32 @@ class AppSettings extends ChangeNotifier {
   }
 
   /// The accent colour in use ("Match my car" follows the car's paint).
-  Color get accentColor => accentChoice.color ?? carColor;
+  /// The Christmas theme swaps in festive red while it is on.
+  Color get accentColor =>
+      christmasOn ? christmasRed : accentChoice.color ?? carColor;
+
+  FestiveTheme get festiveTheme => FestiveTheme.values.firstWhere(
+    (f) => f.name == _prefs.getString('festiveTheme'),
+    orElse: () => FestiveTheme.auto,
+  );
+  set festiveTheme(FestiveTheme v) {
+    _prefs.setString('festiveTheme', v.name);
+    notifyListeners();
+  }
+
+  /// Christmas decorations are showing now.
+  bool get christmasOn => switch (festiveTheme) {
+    FestiveTheme.off => false,
+    FestiveTheme.christmas => true,
+    FestiveTheme.auto => isChristmasSeason(DateTime.now()),
+  };
+
+  /// Gentle snow falls over the home screen while Christmas is on.
+  bool get christmasSnow => _prefs.getBool('christmasSnow') ?? true;
+  set christmasSnow(bool v) {
+    _prefs.setBool('christmasSnow', v);
+    notifyListeners();
+  }
 
   /// Dial turns green / accent / red with steady / rising / hard acceleration.
   bool get speedColors => _prefs.getBool('speedColors') ?? true;
