@@ -1,0 +1,206 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+
+/// A music file found on the device, SD card or a USB drive.
+class Track {
+  const Track({
+    required this.id,
+    required this.title,
+    required this.artist,
+    required this.album,
+    required this.duration,
+    required this.uri,
+    required this.folder,
+    required this.volume,
+  });
+
+  factory Track.fromMap(Map<dynamic, dynamic> m) => Track(
+    id: m['id'] as String,
+    title: m['title'] as String? ?? '',
+    artist: m['artist'] as String? ?? '',
+    album: m['album'] as String? ?? '',
+    duration: Duration(milliseconds: (m['duration'] as num?)?.toInt() ?? 0),
+    uri: m['uri'] as String,
+    folder: m['folder'] as String? ?? '',
+    volume: m['volume'] as String? ?? '',
+  );
+
+  final String id, title, artist, album, uri, folder, volume;
+  final Duration duration;
+
+  /// Internal storage is "external_primary"; anything else is a card / USB.
+  bool get removable => volume != 'external_primary' && volume != 'external';
+}
+
+/// One item for the launcher's own player.
+class PlayItem {
+  const PlayItem(this.title, this.artist, this.uri, {this.stream = false});
+
+  final String title, artist, uri;
+  final bool stream;
+
+  Map<String, Object> toMap() => {
+    'title': title,
+    'artist': artist,
+    'uri': uri,
+    'stream': stream,
+  };
+}
+
+/// Talks to ExtraChannel.kt.
+class Extra {
+  Extra._();
+
+  static const _ch = MethodChannel('car_launcher/extra');
+
+  static Future<T?> _call<T>(String m, [Map<String, Object?>? a]) async {
+    try {
+      return await _ch.invokeMethod<T>(m, a);
+    } on MissingPluginException {
+      return null; // tests / no native side
+    }
+  }
+
+  // ---- Equaliser ----
+  static Future<Map<String, dynamic>> eqInfo() async {
+    final m = await _call<Map<dynamic, dynamic>>('eqInfo');
+    return m == null ? {'available': false} : Map<String, dynamic>.from(m);
+  }
+
+  static Future<void> eqSet({
+    required bool enabled,
+    required List<int> levels,
+    required int bass,
+    required int loud,
+  }) => _call('eqSet', {
+    'enabled': enabled,
+    'levels': levels,
+    'bass': bass,
+    'loud': loud,
+  });
+
+  static Future<List<int>> eqPreset(int index) async =>
+      ((await _call<List<dynamic>>('eqPreset', {'index': index})) ?? [])
+          .cast<int>();
+
+  // ---- Volume ----
+  static Future<(int, int)> volume() async {
+    final m = await _call<Map<dynamic, dynamic>>('volume');
+    if (m == null) return (0, 15);
+    return (m['value'] as int, m['max'] as int);
+  }
+
+  static Future<void> setVolume(int v) => _call('setVolume', {'value': v});
+
+  // ---- Player ----
+  static Future<bool> musicPermission() async =>
+      await _call<bool>('musicPermission') ?? false;
+
+  static Future<bool> hasMusicPermission() async =>
+      await _call<bool>('hasMusicPermission') ?? false;
+
+  static Future<List<Track>> musicLibrary() async => [
+    for (final m in await _call<List<dynamic>>('musicLibrary') ?? [])
+      Track.fromMap(m as Map),
+  ];
+
+  static Future<void> playQueue(List<PlayItem> queue, int index) =>
+      _call('playQueue', {
+        'queue': [for (final q in queue) q.toMap()],
+        'index': index,
+      });
+
+  static Future<void> stopPlayer() => _call('stopPlayer');
+
+  // ---- Floating speed ----
+  static Future<bool> canOverlay() async =>
+      await _call<bool>('canOverlay') ?? false;
+
+  static Future<void> openOverlaySettings() => _call('openOverlaySettings');
+
+  static Future<bool> overlayStart({
+    required int limit,
+    required int color,
+    required int size,
+  }) async =>
+      await _call<bool>('overlayStart', {
+        'limit': limit,
+        'color': color,
+        'size': size,
+      }) ??
+      false;
+
+  static Future<void> overlayStop() => _call('overlayStop');
+
+  // ---- Split screen ----
+  static Future<bool> launchSplit(String primary, String secondary) async =>
+      await _call<bool>('launchSplit', {
+        'primary': primary,
+        'secondary': secondary,
+      }) ??
+      false;
+
+  // ---- Widgets ----
+  static Future<int?> widgetPick() => _call<int>('widgetPick');
+
+  static Future<void> widgetRemove(int id) => _call('widgetRemove', {'id': id});
+
+  static Future<String?> widgetLabel(int id) =>
+      _call<String>('widgetLabel', {'id': id});
+
+  // ---- Files ----
+  /// Copies a picked image into the app and returns its path.
+  static Future<String?> pickWallpaper() => _call<String>('pickWallpaper');
+
+  /// Copies a picked car photo into the app and returns its path.
+  static Future<String?> pickCarImage() => _call<String>('pickCarImage');
+
+  static Future<bool> deleteFile(String path) async =>
+      await _call<bool>('deleteFile', {'path': path}) ?? false;
+
+  static Future<bool> saveDocument(String name, String text) async =>
+      await _call<bool>('saveDocument', {'name': name, 'text': text}) ?? false;
+
+  static Future<String?> openDocument() => _call<String>('openDocument');
+
+  // ---- Brightness ----
+  static Future<bool> canWriteSettings() async =>
+      await _call<bool>('canWriteSettings') ?? false;
+
+  static Future<void> openWriteSettings() => _call('openWriteSettings');
+
+  /// 0-255.
+  static Future<bool> setBrightness(int v) async =>
+      await _call<bool>('setBrightness', {'value': v}) ?? false;
+
+  static Future<void> bringToFront() => _call('bringToFront');
+
+  // ---- Sensors ----
+  static const _sensors = EventChannel('car_launcher/sensors');
+
+  /// {azimuth, gx, gy} about 10 times a second (empty on units without
+  /// sensors).
+  static Stream<Map<String, dynamic>> sensors() => _sensors
+      .receiveBroadcastStream()
+      .map((e) => Map<String, dynamic>.from(e as Map))
+      .handleError((Object _) {});
+
+  // ---- Messages ----
+  static Future<void> setMessageSettings({
+    required bool popup,
+    required int read,
+  }) => _call('setMessageSettings', {'popup': popup, 'read': read});
+
+  static Future<bool> openMessage(String key) async =>
+      await _call<bool>('openMessage', {'key': key}) ?? false;
+
+  static const _messages = EventChannel('car_launcher/messages');
+
+  /// New messages as {key, package, sender, text}.
+  static final Stream<Map<String, dynamic>> messages = _messages
+      .receiveBroadcastStream()
+      .map((e) => Map<String, dynamic>.from(e as Map))
+      .handleError((Object _) {})
+      .asBroadcastStream();
+}
