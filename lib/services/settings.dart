@@ -20,7 +20,6 @@ enum HomeLayout {
   sport('Sport'),
   widgets('Widgets'),
   minimal('Minimal'),
-  carousel('Carousel'),
   carMap('Car beside map'),
   parked('Parked'),
   sideRail('Side rail'),
@@ -29,7 +28,6 @@ enum HomeLayout {
   mapFirst('Map first'),
   showroom('Showroom'),
   twinDials('Twin dials'),
-  cityLights('City lights'),
   glassTrio('Glass trio');
 
   const HomeLayout(this.label);

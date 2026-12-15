@@ -209,10 +209,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                             key: key,
                                             night: night,
                                           ),
-                                          HomeLayout.carousel => CarouselBody(
-                                            key: key,
-                                            night: night,
-                                          ),
                                           HomeLayout.carMap => CarBesideMapBody(
                                             key: key,
                                             night: night,
@@ -245,11 +241,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                             key: key,
                                             night: night,
                                           ),
-                                          HomeLayout.cityLights =>
-                                            CityLightsBody(
-                                              key: key,
-                                              night: night,
-                                            ),
                                           HomeLayout.glassTrio => GlassTrioBody(
                                             key: key,
                                             night: night,

@@ -21,12 +21,10 @@ void main() {
   // The new layouts with a car picture and a route, as on the head unit.
   for (final l in [
     HomeLayout.minimal,
-    HomeLayout.carousel,
     HomeLayout.carMap,
     HomeLayout.mapFirst,
     HomeLayout.showroom,
     HomeLayout.twinDials,
-    HomeLayout.cityLights,
     HomeLayout.glassTrio,
     HomeLayout.parked,
     HomeLayout.sideRail,

@@ -1,5 +1,5 @@
-// Seven layouts chosen from the layout studio: Minimal, Carousel, Car beside
-// map, Parked, Side rail, Ribbon and Apps home.
+// Layouts chosen from the layout studio: Minimal, Car beside map, Parked,
+// Side rail, Ribbon, Apps home and Map first.
 import 'dart:async';
 import '../widgets/song_art.dart';
 
@@ -402,9 +402,7 @@ class MiniMusicCard extends StatelessWidget {
 
 /// The next turn while navigating; otherwise quick destinations.
 class _NavPanel extends StatelessWidget {
-  const _NavPanel({this.big = false});
-
-  final bool big;
+  const _NavPanel();
 
   @override
   Widget build(BuildContext context) => StreamBuilder<NavInfo>(
@@ -412,7 +410,7 @@ class _NavPanel extends StatelessWidget {
     builder: (context, snap) => AnimatedSwitcher(
       duration: const Duration(milliseconds: 300),
       child: snap.data?.active == true
-          ? NextTurnCard(key: const ValueKey('turn'), nav: snap.data!, big: big)
+          ? NextTurnCard(key: const ValueKey('turn'), nav: snap.data!)
           : const WhereToCard(key: ValueKey('where')),
     ),
   );
@@ -647,96 +645,6 @@ class MinimalBody extends StatelessWidget {
         Expanded(
           flex: 4,
           child: HomeCar(night: night, alignment: Alignment.center),
-        ),
-      ],
-    );
-  }
-}
-
-// ===========================================================================
-// Carousel: big cards to swipe through; the next ones peek in at the sides.
-// ===========================================================================
-
-class CarouselBody extends StatefulWidget {
-  const CarouselBody({super.key, required this.night});
-
-  final bool night;
-
-  @override
-  State<CarouselBody> createState() => _CarouselBodyState();
-}
-
-class _CarouselBodyState extends State<CarouselBody> {
-  final _page = PageController(viewportFraction: 0.62, initialPage: 1);
-  double _pos = 1;
-
-  @override
-  void initState() {
-    super.initState();
-    _page.addListener(() => setState(() => _pos = _page.page ?? _pos));
-  }
-
-  @override
-  void dispose() {
-    _page.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cards = <Widget>[
-      const _NavPanel(big: true),
-      const BigMusicCard(),
-      _CarCard(night: widget.night),
-      const Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: SpeedTile(bar: true)),
-          _gap,
-          Expanded(child: WeatherTile()),
-        ],
-      ),
-    ];
-    return Column(
-      children: [
-        Expanded(
-          child: PageView.builder(
-            controller: _page,
-            itemCount: cards.length,
-            // Swipes here move the cards, not the home-screen gestures.
-            itemBuilder: (context, i) {
-              final d = (i - _pos).abs().clamp(0.0, 1.0);
-              return Opacity(
-                opacity: 1 - d * 0.45,
-                child: Transform.scale(
-                  scale: 1 - d * 0.1,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Center(child: cards[i]),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            for (var i = 0; i < cards.length; i++)
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: (_pos.round() == i) ? 22 : 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: _pos.round() == i
-                      ? accent
-                      : Theme.of(context).colorScheme.outlineVariant,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-          ],
         ),
       ],
     );
