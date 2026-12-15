@@ -1,0 +1,512 @@
+package lk.codezync.car_launcher
+
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.IntentFilter
+import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.ToneGenerator
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
+
+class MainActivity : FlutterActivity() {
+
+    private val io = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private var mediaSink: EventChannel.EventSink? = null
+    private var controller: MediaController? = null
+    private var sessionManager: MediaSessionManager? = null
+    private var tone: ToneGenerator? = null
+    private var systemChannel: MethodChannel? = null
+
+    // ---- Car link (OBD adapter / door module over Bluetooth) ---------------
+    private var carSink: EventChannel.EventSink? = null
+    private val carLink = CarLink { carSink?.success(it) }
+    private var pendingBtPermission: MethodChannel.Result? = null
+    private var extra: ExtraChannel? = null
+    private val sessionReceiver = AudioSessionReceiver()
+
+    private fun hasBtPermission() = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+        checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (extra?.onPermissionsResult(requestCode) == true) return
+        if (requestCode == 42) {
+            pendingBtPermission?.success(hasBtPermission())
+            pendingBtPermission = null
+        }
+    }
+
+    // ---- Car start ----------------------------------------------------------
+    // A head unit either boots when the car starts, or wakes its screen.
+    // Fresh boot (uptime < 3 min) or screen back on after 10+ min = car start.
+    private var pendingCarStart = false
+    private var screenOffAt = 0L
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> screenOffAt = SystemClock.elapsedRealtime()
+                Intent.ACTION_SCREEN_ON -> {
+                    val off = screenOffAt
+                    if (off > 0 && SystemClock.elapsedRealtime() - off >= 10 * 60_000L) {
+                        systemChannel?.invokeMethod("carStart", null)
+                    }
+                    screenOffAt = 0L
+                }
+            }
+        }
+    }
+
+    // ---- Phone link ---------------------------------------------------------
+    // A phone joining over Bluetooth, or a USB device (CarPlay / Android Auto
+    // dongle or cable) being plugged in, lets the launcher open the phone
+    // projection app.
+    private val linkReceiver = object : BroadcastReceiver() {
+        @Suppress("MissingPermission")
+        override fun onReceive(context: Context, intent: Intent) {
+            val info: Map<String, Any?> = when (intent.action) {
+                android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED -> {
+                    val d: android.bluetooth.BluetoothDevice? =
+                        if (Build.VERSION.SDK_INT >= 33)
+                            intent.getParcelableExtra(android.bluetooth.BluetoothDevice.EXTRA_DEVICE, android.bluetooth.BluetoothDevice::class.java)
+                        else @Suppress("DEPRECATION") intent.getParcelableExtra(android.bluetooth.BluetoothDevice.EXTRA_DEVICE)
+                    val phone = try {
+                        d?.bluetoothClass?.majorDeviceClass == android.bluetooth.BluetoothClass.Device.Major.PHONE
+                    } catch (_: Exception) { true }
+                    if (!phone) return
+                    mapOf("kind" to "bluetooth", "name" to (try { d?.name } catch (_: Exception) { null }))
+                }
+                android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
+                    val u: android.hardware.usb.UsbDevice? =
+                        if (Build.VERSION.SDK_INT >= 33)
+                            intent.getParcelableExtra(android.hardware.usb.UsbManager.EXTRA_DEVICE, android.hardware.usb.UsbDevice::class.java)
+                        else @Suppress("DEPRECATION") intent.getParcelableExtra(android.hardware.usb.UsbManager.EXTRA_DEVICE)
+                    mapOf(
+                        "kind" to "usb",
+                        "name" to (u?.productName ?: u?.deviceName),
+                        "vendor" to (u?.vendorId ?: 0),
+                    )
+                }
+                else -> return
+            }
+            systemChannel?.invokeMethod("phoneLink", info)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        extra?.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Players announce their audio sessions so the equaliser can attach.
+        val fx = IntentFilter().apply {
+            addAction(android.media.audiofx.AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
+            addAction(android.media.audiofx.AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
+        }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(sessionReceiver, fx, RECEIVER_EXPORTED)
+        else registerReceiver(sessionReceiver, fx)
+        if (savedInstanceState == null && SystemClock.elapsedRealtime() < 3 * 60_000L) {
+            pendingCarStart = true
+        }
+        registerReceiver(
+            screenReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            },
+        )
+        val link = IntentFilter().apply {
+            addAction(android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED)
+            addAction(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED)
+        }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(linkReceiver, link, RECEIVER_EXPORTED)
+        else registerReceiver(linkReceiver, link)
+    }
+
+    private val listenerComponent by lazy { ComponentName(this, MediaListenerService::class.java) }
+
+    private val controllerCallback = object : MediaController.Callback() {
+        override fun onMetadataChanged(metadata: MediaMetadata?) = pushMedia()
+        override fun onPlaybackStateChanged(state: PlaybackState?) = pushMedia()
+        override fun onSessionDestroyed() = refreshSessions()
+    }
+
+    private val sessionsListener =
+        MediaSessionManager.OnActiveSessionsChangedListener { refreshSessions() }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+
+        extra = ExtraChannel(this, messenger).also {
+            flutterEngine.platformViewsController.registry
+                .registerViewFactory("car_launcher/widget", it.widgets.Factory())
+            it.widgets.start()
+        }
+        MoreChannel(this, messenger, extra!!)
+        UpdateChannel(this, messenger, extra!!)
+
+        val channel = MethodChannel(messenger, "car_launcher/system")
+        systemChannel = channel
+        channel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "openUri" -> {
+                    val ok = try {
+                        startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(call.argument<String>("uri")))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                        true
+                    } catch (e: Exception) {
+                        false
+                    }
+                    result.success(ok)
+                }
+                "btPermission" -> {
+                    if (hasBtPermission()) {
+                        result.success(true)
+                    } else {
+                        pendingBtPermission?.success(false)
+                        pendingBtPermission = result
+                        requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 42)
+                    }
+                }
+                "btDevices" -> result.success(if (hasBtPermission()) carLink.bondedDevices() else emptyList())
+                "carLinkConnect" -> {
+                    if (!hasBtPermission()) {
+                        result.success(false)
+                    } else {
+                        carLink.connect(
+                            call.argument<String>("address")!!,
+                            call.argument<String>("mode") ?: "obd",
+                            call.argument<List<String>>("doorQuery") ?: emptyList(),
+                            call.argument<List<String>>("doorRestore") ?: emptyList(),
+                            call.argument<List<String>>("hybridQuery") ?: emptyList(),
+                        )
+                        result.success(true)
+                    }
+                }
+                "carLinkDisconnect" -> {
+                    carLink.disconnect()
+                    result.success(true)
+                }
+                "carLinkSend" -> carLink.send(call.argument<String>("command")!!) { result.success(it) }
+                "consumeCarStart" -> {
+                    result.success(pendingCarStart)
+                    pendingCarStart = false
+                }
+                "getApps" -> io.execute {
+                    val apps = loadApps()
+                    main.post { result.success(apps) }
+                }
+                "launch" -> result.success(launch(call.argument<String>("package")!!))
+                "appInfo" -> {
+                    startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                            .setData(Uri.parse("package:" + call.argument<String>("package")))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                    result.success(true)
+                }
+                "hasNotificationAccess" -> result.success(hasNotificationAccess())
+                "isDefaultHome" -> {
+                    val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                    val info = packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
+                    result.success(info?.activityInfo?.packageName == packageName)
+                }
+                "openNotificationAccess" -> {
+                    startActivity(
+                        Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                    result.success(true)
+                }
+                "openSystemSettings" -> {
+                    startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    result.success(true)
+                }
+                "openBluetoothSettings" -> {
+                    startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    result.success(true)
+                }
+                "openHomeSettings" -> {
+                    startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    result.success(true)
+                }
+                "mediaCommand" -> {
+                    val t = controller?.transportControls
+                    when (call.argument<String>("command")) {
+                        "play" -> t?.play()
+                        "pause" -> t?.pause()
+                        "next" -> t?.skipToNext()
+                        "previous" -> t?.skipToPrevious()
+                    }
+                    result.success(t != null)
+                }
+                "openMediaApp" -> {
+                    val pkg = controller?.packageName
+                    result.success(pkg != null && launch(pkg))
+                }
+                "tick" -> {
+                    if (tone == null) tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90)
+                    tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 90)
+                    result.success(true)
+                }
+                "beep" -> {
+                    if (tone == null) tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90)
+                    tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 400)
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        EventChannel(messenger, "car_launcher/messages").setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                MediaListenerService.onMessage = { events.success(it) }
+            }
+
+            override fun onCancel(arguments: Any?) {
+                MediaListenerService.onMessage = null
+            }
+        })
+
+        EventChannel(messenger, "car_launcher/calls").setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                MediaListenerService.onCall = { events.success(it) }
+            }
+
+            override fun onCancel(arguments: Any?) {
+                MediaListenerService.onCall = null
+            }
+        })
+
+        EventChannel(messenger, "car_launcher/sensors").setStreamHandler(SensorStream(this))
+        EventChannel(messenger, "car_launcher/gnss").setStreamHandler(GnssStream(this))
+
+        EventChannel(messenger, "car_launcher/car").setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                carSink = events
+                events.success(carLink.lastState)
+            }
+
+            override fun onCancel(arguments: Any?) {
+                carSink = null
+            }
+        })
+
+        EventChannel(messenger, "car_launcher/nav").setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                MediaListenerService.onNav = { events.success(it ?: mapOf("active" to false)) }
+                events.success(MediaListenerService.lastNav ?: mapOf("active" to false))
+            }
+
+            override fun onCancel(arguments: Any?) {
+                MediaListenerService.onNav = null
+            }
+        })
+
+        EventChannel(messenger, "car_launcher/media").setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                mediaSink = events
+                startMediaWatch()
+            }
+
+            override fun onCancel(arguments: Any?) {
+                mediaSink = null
+            }
+        })
+    }
+
+    override fun onPause() {
+        super.onPause()
+        OverlayService.launcherVisible = false
+    }
+
+    override fun onResume() {
+        super.onResume()
+        OverlayService.launcherVisible = true
+        // Notification access may have just been granted in Settings.
+        if (mediaSink != null) startMediaWatch()
+    }
+
+    // The launcher is the home screen: Back must never leave it.
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {}
+
+    override fun onDestroy() {
+        try {
+            unregisterReceiver(screenReceiver)
+            unregisterReceiver(sessionReceiver)
+            unregisterReceiver(linkReceiver)
+        } catch (e: IllegalArgumentException) {
+        }
+        sessionManager?.removeOnActiveSessionsChangedListener(sessionsListener)
+        controller?.unregisterCallback(controllerCallback)
+        tone?.release()
+        carLink.disconnect()
+        extra?.widgets?.stop()
+        super.onDestroy()
+    }
+
+    // ---- Apps ---------------------------------------------------------------
+
+    private fun loadApps(): List<Map<String, Any?>> {
+        val pm = packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return pm.queryIntentActivities(intent, 0)
+            .filter { it.activityInfo.packageName != packageName }
+            .distinctBy { it.activityInfo.packageName }
+            .map {
+                val ai = it.activityInfo.applicationInfo
+                mapOf(
+                    "label" to it.loadLabel(pm).toString(),
+                    "package" to it.activityInfo.packageName,
+                    "icon" to drawableToPng(it.loadIcon(pm)),
+                    // Came with the head unit (system image), not installed by the user.
+                    "system" to (ai.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0),
+                    "category" to (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ai.category else -1),
+                )
+            }
+            .sortedBy { (it["label"] as String).lowercase() }
+    }
+
+    private fun drawableToPng(d: Drawable): ByteArray {
+        val size = 128
+        val bmp = if (d is BitmapDrawable && d.bitmap != null) {
+            Bitmap.createScaledBitmap(d.bitmap, size, size, true)
+        } else {
+            Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also {
+                val c = Canvas(it)
+                d.setBounds(0, 0, size, size)
+                d.draw(c)
+            }
+        }
+        return ByteArrayOutputStream().use {
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
+            it.toByteArray()
+        }
+    }
+
+    private fun launch(pkg: String): Boolean {
+        val intent = packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            startActivity(intent); true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    // ---- Media (now playing) ------------------------------------------------
+
+    private fun hasNotificationAccess(): Boolean {
+        val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
+        return enabled.contains(listenerComponent.flattenToString()) || enabled.contains(packageName)
+    }
+
+    private fun startMediaWatch() {
+        if (!hasNotificationAccess()) {
+            mediaSink?.success(mapOf("access" to false))
+            return
+        }
+        val msm = getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
+        if (sessionManager == null) {
+            try {
+                msm.addOnActiveSessionsChangedListener(sessionsListener, listenerComponent)
+                sessionManager = msm
+            } catch (e: SecurityException) {
+                mediaSink?.success(mapOf("access" to false))
+                return
+            }
+        }
+        refreshSessions()
+    }
+
+    private fun refreshSessions() {
+        val msm = sessionManager ?: return
+        val sessions = try {
+            msm.getActiveSessions(listenerComponent)
+        } catch (e: SecurityException) {
+            emptyList()
+        }
+        // Prefer whichever session is currently playing.
+        val next = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+            ?: sessions.firstOrNull()
+        if (next?.sessionToken != controller?.sessionToken) {
+            controller?.unregisterCallback(controllerCallback)
+            controller = next
+            controller?.registerCallback(controllerCallback, main)
+        }
+        pushMedia()
+    }
+
+    private fun pushMedia() {
+        val sink = mediaSink ?: return
+        val c = controller
+        if (c == null) {
+            sink.success(mapOf("access" to true, "active" to false))
+            return
+        }
+        val md = c.metadata
+        val art = md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+        io.execute {
+            val artBytes = art?.let {
+                val scaled = Bitmap.createScaledBitmap(it, 256, 256 * it.height / maxOf(it.width, 1), true)
+                ByteArrayOutputStream().use { out ->
+                    scaled.compress(Bitmap.CompressFormat.JPEG, 85, out); out.toByteArray()
+                }
+            }
+            val ps = c.playbackState
+            val playing = ps?.state == PlaybackState.STATE_PLAYING
+            // Position now, extrapolated from the last update while playing.
+            var pos = ps?.position ?: 0L
+            if (ps != null && playing && ps.lastPositionUpdateTime > 0) {
+                pos += ((SystemClock.elapsedRealtime() - ps.lastPositionUpdateTime) * ps.playbackSpeed).toLong()
+            }
+            val payload = mapOf(
+                "access" to true,
+                "active" to true,
+                "title" to (md?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""),
+                "artist" to (md?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                    ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) ?: ""),
+                "playing" to playing,
+                "position" to maxOf(pos, 0L),
+                "duration" to (md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L),
+                "speed" to (ps?.playbackSpeed?.toDouble() ?: 1.0),
+                "package" to c.packageName,
+                "art" to artBytes,
+            )
+            main.post { mediaSink?.success(payload) }
+        }
+    }
+}
