@@ -1,0 +1,496 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../services/drive_tracker.dart';
+import '../services/native_bridge.dart';
+import '../services/settings.dart';
+import '../services/weather_service.dart';
+import '../widgets/dash_card.dart';
+import '../widgets/home_cards.dart';
+import 'home_car.dart';
+
+// ===========================================================================
+// Calm: one big speed number, the next turn, the car. Nothing else.
+// ===========================================================================
+
+class CalmBody extends StatelessWidget {
+  const CalmBody({super.key, required this.night});
+
+  final bool night;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Expanded(flex: 4, child: _CalmSpeed()),
+        Expanded(
+          flex: 6,
+          child: Column(
+            children: [
+              StreamBuilder<NavInfo>(
+                stream: NativeBridge.nav,
+                builder: (context, snap) => AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 300),
+                  child: snap.data?.active == true
+                      ? NextTurnCard(nav: snap.data!, big: true)
+                      : const _CalmWeather(),
+                ),
+              ),
+              Expanded(child: HomeCar(night: night)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CalmSpeed extends StatelessWidget {
+  const _CalmSpeed();
+
+  @override
+  Widget build(BuildContext context) {
+    final drive = DriveTracker.instance;
+    return ListenableBuilder(
+      listenable: Listenable.merge([drive, AppSettings.instance]),
+      builder: (context, _) {
+        final t = Theme.of(context).textTheme;
+        final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+        final limit = DriveTracker.instance.activeLimit;
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: FittedBox(
+                    child: Text(
+                      drive.speedKmh.round().toString(),
+                      style: t.displayLarge?.copyWith(
+                        fontSize: 190,
+                        fontWeight: FontWeight.w300,
+                        height: 1,
+                        color: drive.overLimit ? alertRed : null,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 20),
+                if (limit > 0)
+                  Transform.scale(
+                    scale: 1.6,
+                    child: LimitSign(limit: limit, active: drive.overLimit),
+                  ),
+              ],
+            ),
+            Text(
+              'km/h',
+              style: t.headlineSmall?.copyWith(color: muted, letterSpacing: 2),
+            ),
+            const SizedBox(height: 24),
+            Text(
+              '${drive.tripKm.toStringAsFixed(1)} km   ·   '
+              '${drive.driveTime.inMinutes} min   ·   ${drive.headingLabel}',
+              style: t.titleMedium?.copyWith(color: muted),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _CalmWeather extends StatelessWidget {
+  const _CalmWeather();
+
+  @override
+  Widget build(BuildContext context) {
+    final w = WeatherService.instance;
+    return ListenableBuilder(
+      listenable: w,
+      builder: (context, _) {
+        final t = Theme.of(context).textTheme;
+        final (icon, label) = w.condition;
+        return Align(
+          alignment: Alignment.centerRight,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: accent, size: 34),
+              const SizedBox(width: 10),
+              Text(
+                w.temp == null ? '--°' : '${w.temp!.round()}°',
+                style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(width: 10),
+              Text(label, style: t.titleMedium),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ===========================================================================
+// Dashboard: infotainment style — "Where to?", next turn, music, speed.
+// ===========================================================================
+
+class DashboardBody extends StatelessWidget {
+  const DashboardBody({super.key, required this.night});
+
+  final bool night;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          flex: 4,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const WhereToCard(),
+              const SizedBox(height: 14),
+              StreamBuilder<NavInfo>(
+                stream: NativeBridge.nav,
+                builder: (context, snap) => snap.data?.active == true
+                    ? NextTurnCard(nav: snap.data!)
+                    : const WeatherCard(compact: true),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          flex: 6,
+          child: Column(
+            children: [
+              const MusicCard(),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: HomeCar(night: night),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 14),
+        const Expanded(flex: 3, child: SpeedCard()),
+      ],
+    );
+  }
+}
+
+/// Quick destinations; each opens a map search in the navigation app.
+class WhereToCard extends StatelessWidget {
+  const WhereToCard({super.key});
+
+  static const _places = [
+    ('Home', Icons.home_rounded, 'Home'),
+    ('Work', Icons.work_rounded, 'Work'),
+    ('Fuel', Icons.local_gas_station_rounded, 'petrol station'),
+    ('Parking', Icons.local_parking_rounded, 'parking'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return DashCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const CardLabel('Where to?'),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              for (final (label, icon, query) in _places)
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => _go(query),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Column(
+                        children: [
+                          CircleAvatar(
+                            radius: 26,
+                            backgroundColor: accent.withValues(alpha: 0.15),
+                            child: Icon(icon, color: accent, size: 28),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(label, style: t.labelLarge),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  static Future<void> _go(String query) async {
+    final opened = await NativeBridge.openUri(
+      'geo:0,0?q=${Uri.encodeComponent(query)}',
+    );
+    if (!opened) {
+      final pkg = AppSettings.instance.dockApp('nav');
+      if (pkg != null) NativeBridge.launch(pkg);
+    }
+  }
+}
+
+// ===========================================================================
+// Sport: segmented bar gauge that goes green → yellow → red, big italic
+// speed, stat tiles and the car.
+// ===========================================================================
+
+class SportBody extends StatelessWidget {
+  const SportBody({super.key, required this.night});
+
+  final bool night;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(flex: 5, child: _SportGauge(night: night)),
+        const SizedBox(width: 14),
+        Expanded(
+          flex: 6,
+          child: Column(
+            children: [
+              const _SportStats(),
+              Expanded(child: HomeCar(night: night)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SportGauge extends StatelessWidget {
+  const _SportGauge({required this.night});
+
+  final bool night;
+
+  @override
+  Widget build(BuildContext context) {
+    final drive = DriveTracker.instance;
+    return ListenableBuilder(
+      listenable: Listenable.merge([drive, AppSettings.instance]),
+      builder: (context, _) {
+        final t = Theme.of(context).textTheme;
+        final limit = DriveTracker.instance.activeLimit;
+        return TweenAnimationBuilder<double>(
+          tween: Tween(end: drive.speedKmh),
+          duration: const Duration(milliseconds: 500),
+          curve: Curves.easeOutCubic,
+          builder: (context, speed, _) => CustomPaint(
+            painter: _SegmentGaugePainter(
+              speed: speed,
+              limit: limit.toDouble(),
+              dark: night,
+            ),
+            child: Center(
+              child: FractionallySizedBox(
+                heightFactor: 0.4,
+                child: FittedBox(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        speed.round().toString(),
+                        style: t.displayLarge?.copyWith(
+                          fontSize: 110,
+                          fontWeight: FontWeight.w900,
+                          fontStyle: FontStyle.italic,
+                          height: 1,
+                          color: drive.overLimit ? alertRed : null,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      Text(
+                        'KM/H',
+                        style: t.titleMedium?.copyWith(
+                          fontStyle: FontStyle.italic,
+                          letterSpacing: 4,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SegmentGaugePainter extends CustomPainter {
+  _SegmentGaugePainter({
+    required this.speed,
+    required this.limit,
+    required this.dark,
+  });
+
+  final double speed;
+  final double limit;
+  final bool dark;
+
+  static const _max = 200.0;
+  static const _segments = 40;
+  static const _start = math.pi * 140 / 180;
+  static const _sweep = math.pi * 260 / 180;
+
+  static Color _segColor(double frac) {
+    if (frac < 0.5) {
+      return Color.lerp(steadyGreen, const Color(0xFFFFC400), frac / 0.5)!;
+    }
+    return Color.lerp(const Color(0xFFFFC400), alertRed, (frac - 0.5) / 0.5)!;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = math.min(size.width, size.height) / 2 - 8;
+    final c = size.center(Offset.zero);
+    final lit = (speed / _max * _segments).clamp(0, _segments.toDouble());
+    final off = (dark ? Colors.white : Colors.black).withValues(alpha: 0.08);
+    final gap = _sweep / _segments * 0.28;
+    final seg = _sweep / _segments - gap;
+    final rect = Rect.fromCircle(center: c, radius: r - r * 0.07);
+
+    for (var i = 0; i < _segments; i++) {
+      final frac = i / (_segments - 1);
+      final on = i < lit;
+      final a = _start + i * (seg + gap);
+      final color = on ? _segColor(frac) : off;
+      if (on) {
+        canvas.drawArc(
+          rect,
+          a,
+          seg,
+          false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = r * 0.16
+            ..color = color.withValues(alpha: 0.35)
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.04),
+        );
+      }
+      canvas.drawArc(
+        rect,
+        a,
+        seg,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = r * 0.13
+          ..color = color,
+      );
+    }
+
+    // Limit tick
+    if (limit > 0) {
+      final a = _start + _sweep * (limit.clamp(0, _max) / _max);
+      final d = Offset(math.cos(a), math.sin(a));
+      canvas.drawLine(
+        c + d * (r * 0.78),
+        c + d * (r * 1.0),
+        Paint()
+          ..color = Colors.white
+          ..strokeWidth = 4
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+
+    // Labels
+    final style = TextStyle(
+      color: (dark ? Colors.white : Colors.black).withValues(alpha: 0.5),
+      fontSize: math.max(10, r * 0.07),
+      fontWeight: FontWeight.w700,
+      fontStyle: FontStyle.italic,
+    );
+    for (var v = 0; v <= _max; v += 40) {
+      final a = _start + _sweep * v / _max;
+      final p = c + Offset(math.cos(a), math.sin(a)) * (r * 0.68);
+      final tp = TextPainter(
+        text: TextSpan(text: '$v', style: style),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, p - Offset(tp.width / 2, tp.height / 2));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SegmentGaugePainter old) =>
+      old.speed != speed || old.limit != limit || old.dark != dark;
+}
+
+class _SportStats extends StatelessWidget {
+  const _SportStats();
+
+  @override
+  Widget build(BuildContext context) {
+    final drive = DriveTracker.instance;
+    final w = WeatherService.instance;
+    return ListenableBuilder(
+      listenable: Listenable.merge([drive, w]),
+      builder: (context, _) => Row(
+        children: [
+          _tile(context, 'Trip', '${drive.tripKm.toStringAsFixed(1)} km'),
+          _tile(context, 'Drive', '${drive.driveTime.inMinutes} min'),
+          _tile(context, 'Heading', drive.headingLabel),
+          _tile(
+            context,
+            'Outside',
+            w.temp == null ? '--°' : '${w.temp!.round()}°',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tile(BuildContext context, String label, String value) {
+    final t = Theme.of(context).textTheme;
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5),
+        child: DashCard(
+          padding: 12,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CardLabel(label),
+              const SizedBox(height: 4),
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: t.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
