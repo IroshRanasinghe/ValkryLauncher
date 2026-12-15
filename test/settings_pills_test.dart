@@ -22,7 +22,7 @@ void main() {
     for (final s in SettingsSection.values) {
       expect(find.text(s.label), findsOneWidget);
     }
-    await t.tap(find.text('Look'));
+    await t.tap(find.text('Appearance'));
     await t.pumpAndSettle();
 
     // Scroll down to Accent colour, open it and pick Blue.

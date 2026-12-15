@@ -21,7 +21,7 @@ import 'start_splash.dart';
 import 'update_section.dart';
 
 enum SettingsSection {
-  look('Look', Icons.wb_sunny_outlined),
+  look('Appearance', Icons.wb_sunny_outlined),
   driving('Driving', Icons.speed_rounded),
   sound('Sound', Icons.equalizer_rounded),
   start('Music & car start', Icons.music_note_outlined),

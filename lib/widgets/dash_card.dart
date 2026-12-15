@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/settings.dart';
 
-/// The user's accent colour (Settings → Look → Accent colour).
+/// The user's accent colour (Settings → Appearance → Accent colour).
 Color get accent => AppSettings.instance.accentColor;
 const alertRed = Color(0xFFE53935);
 
