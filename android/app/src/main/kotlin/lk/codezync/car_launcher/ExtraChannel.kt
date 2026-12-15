@@ -1,0 +1,368 @@
+package lk.codezync.car_launcher
+
+import android.Manifest
+import android.app.Activity
+import android.content.ContentUris
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.os.Build
+import android.provider.MediaStore
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.util.concurrent.Executors
+
+/**
+ * Method channel "car_launcher/extra": audio, player, overlay, widgets,
+ * files and other features added on top of the basic launcher.
+ */
+class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
+
+    private val io = Executors.newSingleThreadExecutor()
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    val channel = MethodChannel(messenger, "car_launcher/extra")
+    val widgets = WidgetHost(activity)
+
+    private var nextCode = 1000
+    private val permissionCallbacks = HashMap<Int, () -> Unit>()
+    private val resultCallbacks = HashMap<Int, (Int, Intent?) -> Unit>()
+
+    private val audio get() = activity.getSystemService(Activity.AUDIO_SERVICE) as AudioManager
+
+    init {
+        AudioFx.init(activity)
+        channel.setMethodCallHandler { call, result ->
+            try {
+                handle(call, result)
+            } catch (e: Exception) {
+                result.error("failed", e.message, null)
+            }
+        }
+    }
+
+    // ---- Helpers for permissions and activity results ------------------------
+
+    fun requestPermissions(perms: Array<String>, done: () -> Unit) {
+        val missing = perms.filter {
+            activity.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) return done()
+        val code = nextCode++
+        permissionCallbacks[code] = done
+        activity.requestPermissions(missing.toTypedArray(), code)
+    }
+
+    fun startForResult(intent: Intent, done: (Int, Intent?) -> Unit) {
+        val code = nextCode++
+        resultCallbacks[code] = done
+        try {
+            activity.startActivityForResult(intent, code)
+        } catch (e: Exception) {
+            resultCallbacks.remove(code)
+            done(Activity.RESULT_CANCELED, null)
+        }
+    }
+
+    fun onPermissionsResult(code: Int): Boolean {
+        val cb = permissionCallbacks.remove(code) ?: return false
+        cb(); return true
+    }
+
+    fun onActivityResult(code: Int, resultCode: Int, data: Intent?): Boolean {
+        val cb = resultCallbacks.remove(code) ?: return false
+        cb(resultCode, data); return true
+    }
+
+    private fun granted(p: String) =
+        activity.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+
+    private val audioPermission =
+        if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
+        else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    // ---- Calls -----------------------------------------------------------------
+
+    private fun handle(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            // Equaliser
+            "eqInfo" -> result.success(AudioFx.info())
+            "eqSet" -> {
+                AudioFx.set(
+                    call.argument<Boolean>("enabled") ?: false,
+                    call.argument<List<Int>>("levels") ?: emptyList(),
+                    call.argument<Int>("bass") ?: 0,
+                    call.argument<Int>("loud") ?: 0,
+                )
+                result.success(true)
+            }
+            "eqPreset" -> result.success(AudioFx.presetLevels(call.argument<Int>("index") ?: 0))
+
+            // Volume (speed-sensitive volume)
+            "volume" -> result.success(
+                mapOf(
+                    "value" to audio.getStreamVolume(AudioManager.STREAM_MUSIC),
+                    "max" to audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
+                )
+            )
+            "setVolume" -> {
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, call.argument<Int>("value")!!, 0)
+                result.success(true)
+            }
+
+            // Music files
+            "musicPermission" -> {
+                val perms = mutableListOf(audioPermission)
+                if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS)
+                requestPermissions(perms.toTypedArray()) { result.success(granted(audioPermission)) }
+            }
+            "hasMusicPermission" -> result.success(granted(audioPermission))
+            "musicLibrary" -> {
+                if (!granted(audioPermission)) return result.success(emptyList<Any>())
+                io.execute {
+                    val tracks = loadTracks()
+                    main.post { result.success(tracks) }
+                }
+            }
+            "playQueue" -> {
+                val raw = call.argument<List<Map<String, Any?>>>("queue") ?: emptyList()
+                val queue = raw.map {
+                    MusicService.Item(
+                        title = it["title"] as? String ?: "",
+                        artist = it["artist"] as? String ?: "",
+                        uri = it["uri"] as String,
+                        stream = it["stream"] == true,
+                    )
+                }
+                MusicService.play(activity, queue, call.argument<Int>("index") ?: 0)
+                result.success(true)
+            }
+            "stopPlayer" -> {
+                MusicService.stop(activity)
+                result.success(true)
+            }
+
+            // Floating speed bubble
+            "canOverlay" -> result.success(OverlayService.canDraw(activity))
+            "openOverlaySettings" -> {
+                activity.startActivity(
+                    Intent(
+                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:" + activity.packageName),
+                    )
+                )
+                result.success(true)
+            }
+            "overlayStart" -> {
+                if (!OverlayService.canDraw(activity)) return result.success(false)
+                OverlayService.start(
+                    activity,
+                    call.argument<Int>("limit") ?: 0,
+                    call.argument<Int>("color") ?: 0xFFFF7A1A.toInt(),
+                    call.argument<Int>("size") ?: 96,
+                )
+                result.success(true)
+            }
+            "overlayStop" -> {
+                OverlayService.stop(activity)
+                result.success(true)
+            }
+
+            // Two apps side by side (where the head unit supports split screen)
+            "launchSplit" -> {
+                val pm = activity.packageManager
+                val a = pm.getLaunchIntentForPackage(call.argument<String>("primary") ?: "")
+                val b = pm.getLaunchIntentForPackage(call.argument<String>("secondary") ?: "")
+                if (a == null || b == null) return result.success(false)
+                val flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+                try {
+                    activity.startActivity(a.addFlags(flags))
+                    main.postDelayed({
+                        try { activity.startActivity(b.addFlags(flags)) } catch (_: Exception) {}
+                    }, 700)
+                    result.success(activity.isInMultiWindowMode || Build.VERSION.SDK_INT >= 24)
+                } catch (e: Exception) {
+                    result.success(false)
+                }
+            }
+
+            // Home-screen widgets
+            "widgetPick" -> widgets.pick(this) { result.success(it) }
+            "widgetRemove" -> {
+                widgets.remove(call.argument<Int>("id")!!)
+                result.success(true)
+            }
+            "widgetLabel" -> result.success(widgets.label(call.argument<Int>("id")!!))
+
+            // Wallpaper: copy a picked image into the app's files
+            "pickWallpaper", "pickCarImage" -> {
+                // Each kind keeps only its latest picture.
+                val prefix = if (call.method == "pickCarImage") "car_" else "wallpaper_"
+                val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
+                startForResult(i) { code, data ->
+                    val uri = data?.data
+                    if (code != Activity.RESULT_OK || uri == null) return@startForResult result.success(null)
+                    io.execute {
+                        val path = try {
+                            val f = File(activity.filesDir, "$prefix${System.currentTimeMillis()}.img")
+                            activity.filesDir.listFiles()?.filter { it.name.startsWith(prefix) }
+                                ?.forEach { it.delete() }
+                            activity.contentResolver.openInputStream(uri)!!.use { inp ->
+                                f.outputStream().use { inp.copyTo(it) }
+                            }
+                            f.absolutePath
+                        } catch (e: Exception) {
+                            null
+                        }
+                        main.post { result.success(path) }
+                    }
+                }
+            }
+
+            "deleteFile" -> {
+                // Only files the app itself saved.
+                val f = File(call.argument<String>("path")!!)
+                result.success(f.parentFile == activity.filesDir && f.delete())
+            }
+
+            // Backup / restore of settings as a file the user chooses
+            "saveDocument" -> {
+                val i = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/json")
+                    .putExtra(Intent.EXTRA_TITLE, call.argument<String>("name"))
+                val text = call.argument<String>("text") ?: ""
+                startForResult(i) { code, data ->
+                    val uri = data?.data
+                    if (code != Activity.RESULT_OK || uri == null) return@startForResult result.success(false)
+                    val ok = try {
+                        activity.contentResolver.openOutputStream(uri, "wt")!!.use {
+                            it.write(text.toByteArray())
+                        }
+                        true
+                    } catch (e: Exception) {
+                        false
+                    }
+                    result.success(ok)
+                }
+            }
+            "openDocument" -> {
+                val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                startForResult(i) { code, data ->
+                    val uri = data?.data
+                    if (code != Activity.RESULT_OK || uri == null) return@startForResult result.success(null)
+                    val text = try {
+                        activity.contentResolver.openInputStream(uri)!!.use {
+                            String(it.readBytes().take(2_000_000).toByteArray())
+                        }
+                    } catch (e: Exception) {
+                        null
+                    }
+                    result.success(text)
+                }
+            }
+
+            // Screen brightness (needs "modify system settings")
+            "canWriteSettings" -> result.success(android.provider.Settings.System.canWrite(activity))
+            "openWriteSettings" -> {
+                activity.startActivity(
+                    Intent(
+                        android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                        android.net.Uri.parse("package:" + activity.packageName),
+                    )
+                )
+                result.success(true)
+            }
+            "setBrightness" -> {
+                val cr = activity.contentResolver
+                if (!android.provider.Settings.System.canWrite(activity)) return result.success(false)
+                android.provider.Settings.System.putInt(
+                    cr, android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL,
+                )
+                android.provider.Settings.System.putInt(
+                    cr, android.provider.Settings.System.SCREEN_BRIGHTNESS,
+                    (call.argument<Int>("value") ?: 128).coerceIn(5, 255),
+                )
+                result.success(true)
+            }
+
+            // Bring the launcher back to the front (after car-start apps)
+            "bringToFront" -> {
+                activity.startActivity(
+                    Intent(activity, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                )
+                result.success(true)
+            }
+
+            // Messages: settings used by the notification listener
+            "setMessageSettings" -> {
+                activity.getSharedPreferences("messages", Activity.MODE_PRIVATE).edit()
+                    .putBoolean("popup", call.argument<Boolean>("popup") ?: true)
+                    .putInt("read", call.argument<Int>("read") ?: 0)
+                    .apply()
+                result.success(true)
+            }
+            "openMessage" -> {
+                val pi = MediaListenerService.messageIntents[call.argument<String>("key")]
+                val ok = try { pi?.send(); pi != null } catch (e: Exception) { false }
+                result.success(ok)
+            }
+
+            else -> result.notImplemented()
+        }
+    }
+
+    /** Audio files on every storage volume (internal, SD card, USB drives). */
+    private fun loadTracks(): List<Map<String, Any?>> {
+        val out = ArrayList<Map<String, Any?>>()
+        val volumes = if (Build.VERSION.SDK_INT >= 29) {
+            MediaStore.getExternalVolumeNames(activity).toList()
+        } else {
+            listOf("external")
+        }
+        for (vol in volumes) {
+            val base = if (Build.VERSION.SDK_INT >= 29) MediaStore.Audio.Media.getContentUri(vol)
+            else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+            val cols = arrayOf(
+                MediaStore.Audio.Media._ID,
+                MediaStore.Audio.Media.TITLE,
+                MediaStore.Audio.Media.ARTIST,
+                MediaStore.Audio.Media.ALBUM,
+                MediaStore.Audio.Media.DURATION,
+                @Suppress("DEPRECATION") MediaStore.Audio.Media.DATA,
+            )
+            try {
+                activity.contentResolver.query(
+                    base, cols,
+                    "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} > 20000",
+                    null, MediaStore.Audio.Media.TITLE,
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        val id = c.getLong(0)
+                        val path = c.getString(5) ?: ""
+                        out.add(
+                            mapOf(
+                                "id" to "$vol:$id",
+                                "title" to (c.getString(1) ?: File(path).nameWithoutExtension),
+                                "artist" to (c.getString(2)?.takeIf { it != "<unknown>" } ?: ""),
+                                "album" to (c.getString(3) ?: ""),
+                                "duration" to c.getLong(4),
+                                "uri" to ContentUris.withAppendedId(base, id).toString(),
+                                "folder" to (File(path).parentFile?.name ?: ""),
+                                "volume" to vol,
+                            )
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return out
+    }
+}
