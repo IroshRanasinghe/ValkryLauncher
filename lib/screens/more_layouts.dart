@@ -8,6 +8,7 @@ import '../services/settings.dart';
 import '../services/weather_service.dart';
 import '../widgets/dash_card.dart';
 import '../widgets/home_cards.dart';
+import 'expressways_screen.dart';
 import 'home_car.dart';
 
 // ===========================================================================
@@ -156,7 +157,7 @@ class DashboardBody extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const WhereToCard(),
+              const WhereToCard(expressways: true),
               const SizedBox(height: 14),
               StreamBuilder<NavInfo>(
                 stream: NativeBridge.nav,
@@ -191,7 +192,10 @@ class DashboardBody extends StatelessWidget {
 
 /// Quick destinations; each opens a map search in the navigation app.
 class WhereToCard extends StatelessWidget {
-  const WhereToCard({super.key});
+  const WhereToCard({super.key, this.expressways = false});
+
+  /// Adds a button for the list of expressway entrances and exits.
+  final bool expressways;
 
   static const _places = [
     ('Home', Icons.home_rounded, 'Home'),
@@ -202,7 +206,6 @@ class WhereToCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
     return DashCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -212,23 +215,16 @@ class WhereToCard extends StatelessWidget {
           Row(
             children: [
               for (final (label, icon, query) in _places)
-                Expanded(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () => _go(query),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Column(
-                        children: [
-                          CircleAvatar(
-                            radius: 26,
-                            backgroundColor: accent.withValues(alpha: 0.15),
-                            child: Icon(icon, color: accent, size: 28),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(label, style: t.labelLarge),
-                        ],
-                      ),
+                _button(context, label, icon, () => _go(query)),
+              if (expressways)
+                _button(
+                  context,
+                  'Highway',
+                  Icons.signpost_rounded,
+                  () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ExpresswaysScreen(),
                     ),
                   ),
                 ),
@@ -238,6 +234,41 @@ class WhereToCard extends StatelessWidget {
       ),
     );
   }
+
+  Widget _button(
+    BuildContext context,
+    String label,
+    IconData icon,
+    VoidCallback onTap,
+  ) => Expanded(
+    child: InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          children: [
+            CircleAvatar(
+              radius: expressways ? 23 : 26,
+              backgroundColor: accent.withValues(alpha: 0.15),
+              child: Icon(icon, color: accent, size: expressways ? 26 : 28),
+            ),
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 
   static Future<void> _go(String query) async {
     final opened = await NativeBridge.openUri(

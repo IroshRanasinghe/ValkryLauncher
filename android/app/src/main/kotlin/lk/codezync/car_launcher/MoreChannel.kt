@@ -263,9 +263,11 @@ class MoreChannel(
                 val q = call.argument<String>("query")!!
                 val pkg = call.argument<String>("package")
                 val enc = Uri.encode(q)
+                // Waze takes an exact "lat,lng" separately from a search.
+                val waze = if (Regex("-?[0-9.]+,-?[0-9.]+").matches(q)) "ll" else "q"
                 val tries = buildList {
                     when (pkg) {
-                        "com.waze" -> add(Intent(Intent.ACTION_VIEW, Uri.parse("https://waze.com/ul?q=$enc&navigate=yes")).setPackage(pkg))
+                        "com.waze" -> add(Intent(Intent.ACTION_VIEW, Uri.parse("https://waze.com/ul?$waze=$enc&navigate=yes")).setPackage(pkg))
                         "com.google.android.apps.maps" -> add(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$enc")).setPackage(pkg))
                         null -> {}
                         else -> add(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$enc")).setPackage(pkg))
