@@ -1,0 +1,1214 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../widgets/car_view.dart';
+import 'native_bridge.dart';
+
+/// followCar: dark whenever the head unit is in night mode (most units switch
+/// with the headlights). Kept last so saved choices keep their numbers.
+enum ThemeChoice { auto, day, night, followCar }
+
+enum HomeLayout {
+  classic('Classic'),
+  halo('Halo'),
+  calm('Calm'),
+  dashboard('Dashboard'),
+  sport('Sport'),
+  widgets('Widgets'),
+  minimal('Minimal'),
+  carousel('Carousel'),
+  carMap('Car beside map'),
+  parked('Parked'),
+  sideRail('Side rail'),
+  ribbon('Ribbon'),
+  appsHome('Apps home'),
+  mapFirst('Map first'),
+  showroom('Showroom'),
+  twinDials('Twin dials'),
+  cityLights('City lights'),
+  glassTrio('Glass trio');
+
+  const HomeLayout(this.label);
+  final String label;
+}
+
+enum AccentChoice {
+  orange('Orange', Color(0xFFFF7A1A)),
+  car('Match my car', null),
+  blue('Blue', Color(0xFF2F7BFF)),
+  cyan('Cyan', Color(0xFF00BCD4)),
+  green('Green', Color(0xFF2ECC71)),
+  red('Red', Color(0xFFE53935)),
+  purple('Purple', Color(0xFF9C5CFF)),
+  pink('Pink', Color(0xFFFF4F9A)),
+  gold('Gold', Color(0xFFFFB300));
+
+  const AccentChoice(this.label, this.color);
+  final String label;
+  final Color? color;
+}
+
+enum DockStyle { appIcons, lineIcons }
+
+/// How much the car on screen moves: braking dive, pull-away squat and road
+/// bounce, as percentages of the "natural" amount.
+enum Suspension {
+  subtle('Subtle', 50, 50, 40),
+  natural('Natural', 100, 100, 100),
+  sporty('Sporty', 170, 170, 200),
+  custom('Custom', 100, 100, 100);
+
+  const Suspension(this.label, this.dive, this.squat, this.bounce);
+  final String label;
+  final int dive, squat, bounce;
+}
+
+/// What happens automatically when the car is started.
+enum StartAction {
+  none('Nothing'),
+  music('Resume music'),
+  nav('Open navigation'),
+  radio('Play radio');
+
+  const StartAction(this.label);
+  final String label;
+}
+
+/// Where door status (and engine data) comes from.
+enum CarLinkSource {
+  off('Off'),
+  obd('OBD adapter'),
+  module('Door module'),
+  simulate('Simulate');
+
+  const CarLinkSource(this.label);
+  final String label;
+}
+
+/// What a swipe on the home screen does.
+/// What happens to music while the reverse camera shows.
+enum ReverseMusic {
+  keep('Keep playing'),
+  lower('Lower it'),
+  pause('Pause it');
+
+  const ReverseMusic(this.label);
+  final String label;
+}
+
+enum GestureAction {
+  none('Nothing'),
+  apps('All apps'),
+  settings('Settings'),
+  media('Music player'),
+  nav('Navigation'),
+  split('Split screen'),
+  quick('Quick settings'),
+  voice('Voice command'),
+  phone('Phone'),
+  camera('Reverse camera'),
+  nextLayout('Next layout'),
+  prevLayout('Previous layout');
+
+  const GestureAction(this.label);
+  final String label;
+}
+
+enum Swipe {
+  up('Swipe up', GestureAction.apps),
+  down('Swipe down', GestureAction.quick),
+  left('Swipe left', GestureAction.nextLayout),
+  right('Swipe right', GestureAction.prevLayout);
+
+  const Swipe(this.label, this.defaultAction);
+  final String label;
+  final GestureAction defaultAction;
+}
+
+/// Which sensor drives the speed dial.
+enum SpeedSource {
+  auto('Auto'),
+  gps('GPS'),
+  obd('OBD adapter');
+
+  const SpeedSource(this.label);
+  final String label;
+}
+
+/// A service item reminded by distance driven.
+class ServiceItem {
+  const ServiceItem(
+    this.id,
+    this.label,
+    this.icon,
+    this.defaultKm,
+    this.choices,
+  );
+
+  final String id;
+  final String label;
+  final IconData icon;
+  final int defaultKm;
+  final List<int> choices;
+}
+
+const serviceItems = <ServiceItem>[
+  ServiceItem('oil', 'Engine oil', Icons.oil_barrel_outlined, 5000, [
+    3000,
+    5000,
+    7500,
+    10000,
+  ]),
+  ServiceItem('tyres', 'Tyre rotation', Icons.tire_repair_rounded, 10000, [
+    5000,
+    10000,
+    15000,
+  ]),
+  ServiceItem('air', 'Air filter', Icons.air_rounded, 20000, [
+    10000,
+    20000,
+    30000,
+  ]),
+  ServiceItem('brakes', 'Brake check', Icons.disc_full_outlined, 20000, [
+    10000,
+    20000,
+    40000,
+  ]),
+];
+
+/// Car papers with an expiry date (reminded on the home screen).
+class Paper {
+  const Paper(this.id, this.label, this.icon);
+
+  final String id;
+  final String label;
+  final IconData icon;
+}
+
+const papers = <Paper>[
+  Paper('licence', 'Revenue licence', Icons.receipt_long_rounded),
+  Paper('emission', 'Emission test', Icons.cloud_outlined),
+  Paper('insurance', 'Insurance', Icons.verified_user_outlined),
+  Paper('driving', 'Driving licence', Icons.badge_outlined),
+];
+
+/// Ways to turn the hybrid battery byte into a percentage.
+const hybridScales = <(String, double)>[
+  ('× 100 / 255', 100 / 255),
+  ('÷ 2', 0.5),
+  ('As is', 1),
+];
+
+class DockSlot {
+  const DockSlot(
+    this.id,
+    this.label,
+    this.icon,
+    this.candidates, {
+    required this.lineIcon,
+  });
+
+  final String id;
+  final String label;
+  final IconData icon;
+
+  /// Outline icon used by the line-icon dock style.
+  final IconData lineIcon;
+
+  /// Package names tried in order to pick a sensible default app.
+  final List<String> candidates;
+}
+
+const dockSlots = <DockSlot>[
+  DockSlot('nav', 'Navigation', Icons.navigation_rounded, [
+    'com.google.android.apps.maps',
+    'com.waze',
+    'com.sygic.aura',
+    'com.here.app.maps',
+  ], lineIcon: Icons.navigation_outlined),
+  DockSlot('music', 'Music', Icons.music_note_rounded, [
+    'com.spotify.music',
+    'com.google.android.apps.youtube.music',
+    'com.android.music',
+    'com.android.bluetooth',
+  ], lineIcon: Icons.music_note_outlined),
+  DockSlot(
+    'video',
+    'Video',
+    Icons.smart_display_rounded,
+    ['com.google.android.youtube', 'com.netflix.mediaclient'],
+    lineIcon: Icons.smart_display_outlined,
+  ),
+  DockSlot('phone', 'Phone', Icons.phone_rounded, [
+    'com.google.android.dialer',
+    'com.android.dialer',
+    'com.android.contacts',
+  ], lineIcon: Icons.phone_outlined),
+  DockSlot('radio', 'Radio', Icons.radio_rounded, [
+    'com.android.fmradio',
+    'com.android.radio',
+  ], lineIcon: Icons.radio_outlined),
+  // Phone link apps on car players; falls back to Bluetooth settings.
+  DockSlot(
+    'connect',
+    'Connectivity',
+    Icons.bluetooth_connected_rounded,
+    [
+      'com.zjinnova.zlink',
+      'cn.manstep.phonemirrorBox',
+      'com.carlinkit.autokit',
+      'com.suding.speedplay',
+      'gb.xxy.hr',
+    ],
+    lineIcon: Icons.language_rounded,
+  ),
+  DockSlot('settings', 'Settings', Icons.settings_rounded, [
+    'com.android.settings',
+  ], lineIcon: Icons.settings_outlined),
+];
+
+class AppSettings extends ChangeNotifier {
+  AppSettings._(this._prefs);
+
+  static late AppSettings instance;
+
+  static Future<void> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    await _dropDrawnCar(prefs);
+    instance = AppSettings._(prefs);
+  }
+
+  /// The drawn cars are gone: anyone who had one now gets the Aqua photo in
+  /// the paint closest to their colour.
+  static Future<void> _dropDrawnCar(SharedPreferences p) async {
+    if (p.getBool('drawnCar') == true &&
+        p.getString('carPhoto') == null &&
+        p.getString('carImagePath') == null) {
+      final c = Color(p.getInt('carColor') ?? 0xFF4FB6D8);
+      double gap(Color a) =>
+          (a.r - c.r) * (a.r - c.r) +
+          (a.g - c.g) * (a.g - c.g) +
+          (a.b - c.b) * (a.b - c.b);
+      final paint = aquaPaints.reduce(
+        (a, b) => gap(a.color) <= gap(b.color) ? a : b,
+      );
+      await p.setString('carPhoto', paint.name);
+      await p.setInt('carColor', paint.color.toARGB32());
+    }
+    await p.remove('drawnCar');
+    await p.remove('scenery'); // the built-in scenes are gone too
+    await p.remove('carModel');
+  }
+
+  final SharedPreferences _prefs;
+
+  ThemeChoice get theme =>
+      ThemeChoice.values[_prefs.getInt('theme') ?? ThemeChoice.auto.index];
+  set theme(ThemeChoice v) {
+    _prefs.setInt('theme', v.index);
+    notifyListeners();
+  }
+
+  HomeLayout get layout => HomeLayout.values.firstWhere(
+    (l) => l.name == _prefs.getString('layout'),
+    orElse: () => HomeLayout.classic,
+  );
+  set layout(HomeLayout v) {
+    _prefs.setString('layout', v.name);
+    notifyListeners();
+  }
+
+  /// The first-run setup wizard was finished or put off.
+  bool get setupSeen => _prefs.getBool('setupSeen') ?? false;
+  set setupSeen(bool v) {
+    _prefs.setBool('setupSeen', v);
+    notifyListeners();
+  }
+
+  /// The user confirmed their car and theme in the wizard.
+  bool get setupCarDone => _prefs.getBool('setupCarDone') ?? false;
+  set setupCarDone(bool v) {
+    _prefs.setBool('setupCarDone', v);
+    notifyListeners();
+  }
+
+  /// "Finish setup" pill on the home screen was closed.
+  bool get setupPillHidden => _prefs.getBool('setupPillHidden') ?? false;
+  set setupPillHidden(bool v) {
+    _prefs.setBool('setupPillHidden', v);
+    notifyListeners();
+  }
+
+  AccentChoice get accentChoice => AccentChoice.values.firstWhere(
+    (a) => a.name == _prefs.getString('accent'),
+    orElse: () => AccentChoice.orange,
+  );
+  set accentChoice(AccentChoice v) {
+    _prefs.setString('accent', v.name);
+    notifyListeners();
+  }
+
+  /// The accent colour in use ("Match my car" follows the car's paint).
+  Color get accentColor => accentChoice.color ?? carColor;
+
+  /// Dial turns green / accent / red with steady / rising / hard acceleration.
+  bool get speedColors => _prefs.getBool('speedColors') ?? true;
+  set speedColors(bool v) {
+    _prefs.setBool('speedColors', v);
+    notifyListeners();
+  }
+
+  DockStyle get dockStyle => DockStyle.values.firstWhere(
+    (d) => d.name == _prefs.getString('dockStyle'),
+    orElse: () => DockStyle.lineIcons,
+  );
+  set dockStyle(DockStyle v) {
+    _prefs.setString('dockStyle', v.name);
+    notifyListeners();
+  }
+
+  /// Segmented speed dial (default) instead of a smooth arc.
+  bool get segmentedDial => _prefs.getBool('segmentedDial') ?? true;
+  set segmentedDial(bool v) {
+    _prefs.setBool('segmentedDial', v);
+    notifyListeners();
+  }
+
+  /// Plain flat panels (default) instead of glassy cards.
+  bool get flatCards => _prefs.getBool('flatCards') ?? true;
+  set flatCards(bool v) {
+    _prefs.setBool('flatCards', v);
+    notifyListeners();
+  }
+
+  /// Show coolant / battery / km/L chips over the car. Warnings (check
+  /// engine, service due, overheating) always show.
+  bool get homeCarData => _prefs.getBool('homeCarData') ?? false;
+  set homeCarData(bool v) {
+    _prefs.setBool('homeCarData', v);
+    notifyListeners();
+  }
+
+  StartAction get startAction => StartAction.values.firstWhere(
+    (a) => a.name == _prefs.getString('startAction'),
+    orElse: () => StartAction.none,
+  );
+  set startAction(StartAction v) {
+    _prefs.setString('startAction', v.name);
+    notifyListeners();
+  }
+
+  /// Reset the trip counter on every car start.
+  bool get resetTripOnStart => _prefs.getBool('resetTripOnStart') ?? true;
+  set resetTripOnStart(bool v) {
+    _prefs.setBool('resetTripOnStart', v);
+    notifyListeners();
+  }
+
+  // ---- Car link ----
+
+  CarLinkSource get carLinkSource => CarLinkSource.values.firstWhere(
+    (c) => c.name == _prefs.getString('carLinkSource'),
+    orElse: () => CarLinkSource.off,
+  );
+  set carLinkSource(CarLinkSource v) {
+    _prefs.setString('carLinkSource', v.name);
+    notifyListeners();
+  }
+
+  /// Paired Bluetooth device used for the car link.
+  String? get carLinkAddress => _prefs.getString('carLinkAddress');
+  String? get carLinkName => _prefs.getString('carLinkName');
+  void setCarLinkDevice(String address, String name) {
+    _prefs.setString('carLinkAddress', address);
+    _prefs.setString('carLinkName', name);
+    notifyListeners();
+  }
+
+  /// OBD commands that ask the car for door status, separated by ";".
+  /// The reply to the last one is read with [doorMap].
+  String get doorQuery => _prefs.getString('doorQuery') ?? '';
+  set doorQuery(String v) {
+    _prefs.setString('doorQuery', v.trim());
+    notifyListeners();
+  }
+
+  /// Commands sent after the door query to go back to normal engine data.
+  String get doorRestore =>
+      _prefs.getString('doorRestore') ?? 'ATSH7DF;ATCRA;ATCEA';
+  set doorRestore(String v) {
+    _prefs.setString('doorRestore', v.trim());
+    notifyListeners();
+  }
+
+  /// Which bit of the door reply means which door is open, e.g.
+  /// "FL=3.5 FR=3.4 RL=3.3 RR=3.2 BT=3.1" (byte.bit, bytes counted from 0).
+  /// Add "!" to a door when the bit is 0 for open, e.g. "FL=!3.5".
+  String get doorMap => _prefs.getString('doorMap') ?? '';
+  set doorMap(String v) {
+    _prefs.setString('doorMap', v.trim());
+    notifyListeners();
+  }
+
+  /// Banner on the home screen while a door is open.
+  bool get doorAlerts => _prefs.getBool('doorAlerts') ?? true;
+  set doorAlerts(bool v) {
+    _prefs.setBool('doorAlerts', v);
+    notifyListeners();
+  }
+
+  SpeedSource get speedSource => SpeedSource.values.firstWhere(
+    (v) => v.name == _prefs.getString('speedSource'),
+    orElse: () => SpeedSource.auto,
+  );
+  set speedSource(SpeedSource v) {
+    _prefs.setString('speedSource', v.name);
+    notifyListeners();
+  }
+
+  // ---- Odometer and service reminders ----
+
+  /// The car's odometer as the app knows it (set by the user, then counted
+  /// up with GPS). Null until the user enters a reading.
+  double? get odometerKm => _prefs.getDouble('odometerKm');
+
+  /// Sets the reading; items never serviced count from here.
+  void setOdometer(double km) {
+    _prefs.setDouble('odometerKm', km);
+    for (final item in serviceItems) {
+      if (_prefs.getDouble('svc_${item.id}_done') == null) {
+        _prefs.setDouble('svc_${item.id}_done', km);
+      }
+    }
+    notifyListeners();
+  }
+
+  /// Adds driven distance. Saved quietly (no rebuild for every metre).
+  void addOdometer(double km) {
+    final o = odometerKm;
+    if (o == null || km <= 0) return;
+    _prefs.setDouble('odometerKm', o + km);
+  }
+
+  int serviceInterval(ServiceItem i) =>
+      _prefs.getInt('svc_${i.id}_every') ?? i.defaultKm;
+  void setServiceInterval(ServiceItem i, int km) {
+    _prefs.setInt('svc_${i.id}_every', km);
+    notifyListeners();
+  }
+
+  double? serviceDoneAt(ServiceItem i) => _prefs.getDouble('svc_${i.id}_done');
+  void markServiced(ServiceItem i) {
+    final o = odometerKm;
+    if (o == null) return;
+    _prefs.setDouble('svc_${i.id}_done', o);
+    notifyListeners();
+  }
+
+  /// Km left until [i] is due (negative when overdue), or null.
+  double? serviceLeftKm(ServiceItem i) {
+    final o = odometerKm, done = serviceDoneAt(i);
+    if (o == null || done == null) return null;
+    return done + serviceInterval(i) - o;
+  }
+
+  /// Items due within 500 km or overdue, most urgent first.
+  List<ServiceItem> get serviceDue {
+    final due = [
+      for (final i in serviceItems)
+        if ((serviceLeftKm(i) ?? double.infinity) <= 500) i,
+    ];
+    due.sort((a, b) => serviceLeftKm(a)!.compareTo(serviceLeftKm(b)!));
+    return due;
+  }
+
+  // ---- Widgets, wallpaper, gestures ----
+
+  /// Android widget ids placed on the Widgets layout (up to 4).
+  List<int> get widgetIds => [
+    for (final v in _prefs.getStringList('widgetIds') ?? const <String>[])
+      if (int.tryParse(v) != null) int.parse(v),
+  ];
+  set widgetIds(List<int> v) {
+    _prefs.setStringList('widgetIds', [for (final i in v) '$i']);
+    notifyListeners();
+  }
+
+  String? get wallpaperPath => _prefs.getString('wallpaperPath');
+  set wallpaperPath(String? v) {
+    v == null
+        ? _prefs.remove('wallpaperPath')
+        : _prefs.setString('wallpaperPath', v);
+    notifyListeners();
+  }
+
+  /// How much the wallpaper is darkened (0-0.8) so cards stay readable.
+  double get wallpaperDim => _prefs.getDouble('wallpaperDim') ?? 0.45;
+  set wallpaperDim(double v) {
+    _prefs.setDouble('wallpaperDim', v);
+    notifyListeners();
+  }
+
+  GestureAction gesture(Swipe s) => GestureAction.values.firstWhere(
+    (a) => a.name == _prefs.getString('swipe_${s.name}'),
+    orElse: () => s.defaultAction,
+  );
+  void setGesture(Swipe s, GestureAction a) {
+    _prefs.setString('swipe_${s.name}', a.name);
+    notifyListeners();
+  }
+
+  // ---- Backup ----
+
+  /// Every setting as JSON (for backup files).
+  String exportJson() {
+    final out = <String, Object?>{'_app': 'car_launcher', '_version': 1};
+    for (final k in _prefs.getKeys()) {
+      if (k == 'wallpaperPath' || k == 'widgetIds') continue; // device-only
+      out[k] = _prefs.get(k);
+    }
+    return const JsonEncoder.withIndent('  ').convert(out);
+  }
+
+  /// Restores a backup. Returns false if the file isn't a backup.
+  Future<bool> importJson(String text) async {
+    final Object? data;
+    try {
+      data = jsonDecode(text);
+    } catch (_) {
+      return false;
+    }
+    if (data is! Map || data['_app'] != 'car_launcher') return false;
+    for (final e in data.entries) {
+      final k = e.key as String, v = e.value;
+      if (k.startsWith('_')) continue;
+      switch (v) {
+        case bool b:
+          await _prefs.setBool(k, b);
+        case int i:
+          await _prefs.setInt(k, i);
+        case double d:
+          await _prefs.setDouble(k, d);
+        case String s:
+          await _prefs.setString(k, s);
+        case List l:
+          await _prefs.setStringList(k, [for (final x in l) '$x']);
+      }
+    }
+    notifyListeners();
+    return true;
+  }
+
+  // ---- Floating speed, split screen, screensaver ----
+
+  /// Speed bubble on top of other apps.
+  bool get floatingSpeed => _prefs.getBool('floatingSpeed') ?? false;
+  set floatingSpeed(bool v) {
+    _prefs.setBool('floatingSpeed', v);
+    notifyListeners();
+  }
+
+  /// Bubble size in dp.
+  int get floatingSize => _prefs.getInt('floatingSize') ?? 96;
+  set floatingSize(int v) {
+    _prefs.setInt('floatingSize', v);
+    notifyListeners();
+  }
+
+  /// Apps for the split-screen button (null = navigation / music dock apps).
+  String? get splitLeft => _prefs.getString('splitLeft') ?? dockApp('nav');
+  String? get splitRight => _prefs.getString('splitRight') ?? dockApp('music');
+  void setSplit({String? left, String? right}) {
+    if (left != null) _prefs.setString('splitLeft', left);
+    if (right != null) _prefs.setString('splitRight', right);
+    notifyListeners();
+  }
+
+  /// Minutes without a touch (while parked) before the clock screensaver;
+  /// 0 = off.
+  int get screensaverMinutes => _prefs.getInt('screensaverMinutes') ?? 0;
+  set screensaverMinutes(int v) {
+    _prefs.setInt('screensaverMinutes', v);
+    notifyListeners();
+  }
+
+  // ---- Brightness and car-start apps ----
+
+  /// Sets the screen brightness at sunrise / sunset.
+  bool get autoBrightness => _prefs.getBool('autoBrightness') ?? false;
+  set autoBrightness(bool v) {
+    _prefs.setBool('autoBrightness', v);
+    notifyListeners();
+  }
+
+  /// Percent (5-100).
+  int get dayBrightness => _prefs.getInt('dayBrightness') ?? 100;
+  set dayBrightness(int v) {
+    _prefs.setInt('dayBrightness', v);
+    notifyListeners();
+  }
+
+  int get nightBrightness => _prefs.getInt('nightBrightness') ?? 35;
+  set nightBrightness(int v) {
+    _prefs.setInt('nightBrightness', v);
+    notifyListeners();
+  }
+
+  /// Apps opened one after another when the car starts (dashcam, OBD...).
+  List<String> get startApps => _prefs.getStringList('startApps') ?? const [];
+  set startApps(List<String> v) {
+    _prefs.setStringList('startApps', v);
+    notifyListeners();
+  }
+
+  /// Return to the home screen after opening the start apps.
+  bool get startReturnHome => _prefs.getBool('startReturnHome') ?? true;
+  set startReturnHome(bool v) {
+    _prefs.setBool('startReturnHome', v);
+    notifyListeners();
+  }
+
+  // ---- Messages ----
+
+  /// Pop-up on the home screen for WhatsApp / SMS / Telegram messages.
+  bool get messagePopups => _prefs.getBool('messagePopups') ?? true;
+  set messagePopups(bool v) {
+    _prefs.setBool('messagePopups', v);
+    notifyListeners();
+  }
+
+  /// Read messages aloud: 0 off, 1 sender only, 2 sender and message.
+  int get messageRead => _prefs.getInt('messageRead') ?? 0;
+  set messageRead(int v) {
+    _prefs.setInt('messageRead', v);
+    notifyListeners();
+  }
+
+  // ---- Sound ----
+
+  /// Volume goes up with speed: 0 off, 1 gentle, 2 normal, 3 strong.
+  int get speedVolume => _prefs.getInt('speedVolume') ?? 0;
+  set speedVolume(int v) {
+    _prefs.setInt('speedVolume', v);
+    notifyListeners();
+  }
+
+  /// Saved internet radio stations as {name, url, favicon, country}.
+  List<Map<String, String>> get radioFavourites {
+    final raw = _prefs.getString('radioFavourites');
+    if (raw == null) return [];
+    return [
+      for (final m in jsonDecode(raw) as List)
+        Map<String, String>.from(m as Map),
+    ];
+  }
+
+  set radioFavourites(List<Map<String, String>> v) {
+    _prefs.setString('radioFavourites', jsonEncode(v));
+    notifyListeners();
+  }
+
+  /// 0 means off.
+  int get speedLimit => _prefs.getInt('speedLimit') ?? 0;
+  set speedLimit(int v) {
+    _prefs.setInt('speedLimit', v);
+    notifyListeners();
+  }
+
+  // ---- Reverse camera ----
+
+  /// Camera names from the camera plugin; null = first back-facing one.
+  String? get rearCamera => _prefs.getString('rearCamera');
+  set rearCamera(String? v) {
+    v == null ? _prefs.remove('rearCamera') : _prefs.setString('rearCamera', v);
+    notifyListeners();
+  }
+
+  /// Second camera (front / dashcam); null = none.
+  String? get frontCamera => _prefs.getString('frontCamera');
+  set frontCamera(String? v) {
+    v == null
+        ? _prefs.remove('frontCamera')
+        : _prefs.setString('frontCamera', v);
+    notifyListeners();
+  }
+
+  /// The unit's own camera app, opened when no camera is visible to apps.
+  String? get cameraApp => _prefs.getString('cameraApp');
+  set cameraApp(String? v) {
+    v == null ? _prefs.remove('cameraApp') : _prefs.setString('cameraApp', v);
+    notifyListeners();
+  }
+
+  /// Open the camera when reversing is detected.
+  bool get autoCamera => _prefs.getBool('autoCamera') ?? true;
+  set autoCamera(bool v) {
+    _prefs.setBool('autoCamera', v);
+    notifyListeners();
+  }
+
+  /// Seconds the camera stays after reversing ends.
+  int get cameraHoldSec => _prefs.getInt('cameraHoldSec') ?? 5;
+  set cameraHoldSec(int v) {
+    _prefs.setInt('cameraHoldSec', v);
+    notifyListeners();
+  }
+
+  bool get guideLines => _prefs.getBool('guideLines') ?? true;
+  set guideLines(bool v) {
+    _prefs.setBool('guideLines', v);
+    notifyListeners();
+  }
+
+  /// Guide lines bend with the turn.
+  bool get bendingLines => _prefs.getBool('bendingLines') ?? true;
+  set bendingLines(bool v) {
+    _prefs.setBool('bendingLines', v);
+    notifyListeners();
+  }
+
+  /// Mirror the picture (most reversing cameras already send it mirrored).
+  bool get cameraMirror => _prefs.getBool('cameraMirror') ?? false;
+  set cameraMirror(bool v) {
+    _prefs.setBool('cameraMirror', v);
+    notifyListeners();
+  }
+
+  bool get reverseBeeps => _prefs.getBool('reverseBeeps') ?? true;
+  set reverseBeeps(bool v) {
+    _prefs.setBool('reverseBeeps', v);
+    notifyListeners();
+  }
+
+  ReverseMusic get reverseMusic =>
+      ReverseMusic.values.asNameMap()[_prefs.getString('reverseMusic')] ??
+      ReverseMusic.lower;
+  set reverseMusic(ReverseMusic v) {
+    _prefs.setString('reverseMusic', v.name);
+    notifyListeners();
+  }
+
+  /// Sign of the forward acceleration on this unit's screen axis, learnt
+  /// from normal driving (0 = not learnt yet).
+  int get forwardAxisSign => _prefs.getInt('forwardAxisSign') ?? 0;
+  set forwardAxisSign(int v) => _prefs.setInt('forwardAxisSign', v);
+
+  Color get carColor => Color(_prefs.getInt('carColor') ?? 0xFF4FB6D8);
+  set carColor(Color v) {
+    _prefs.setInt('carColor', v.toARGB32());
+    notifyListeners();
+  }
+
+  /// Apps hidden from the app list (still found by search).
+  Set<String> get hiddenApps =>
+      (_prefs.getStringList('hiddenApps') ?? const []).toSet();
+  void setAppHidden(String package, bool hidden) {
+    final h = hiddenApps;
+    hidden ? h.add(package) : h.remove(package);
+    _prefs.setStringList('hiddenApps', h.toList());
+    notifyListeners();
+  }
+
+  String? dockApp(String slotId) => _prefs.getString('dock_$slotId');
+
+  void setDockApp(String slotId, String? package) {
+    if (package == null) {
+      _prefs.remove('dock_$slotId');
+    } else {
+      _prefs.setString('dock_$slotId', package);
+    }
+    _prefs.setBool('dock_${slotId}_set', true);
+    notifyListeners();
+  }
+
+  Future<void> resetDockSlot(String slotId) async {
+    await _prefs.remove('dock_$slotId');
+    await _prefs.remove('dock_${slotId}_set');
+  }
+
+  // ---- Stored lists (trips, refuels...) as JSON ----------------------------
+
+  String? raw(String key) => _prefs.getString(key);
+  void setRaw(String key, String value, {bool notify = true}) {
+    _prefs.setString(key, value);
+    if (notify) notifyListeners();
+  }
+
+  // ---- Places ---------------------------------------------------------------
+
+  String get homeAddress => _prefs.getString('homeAddress') ?? '';
+  set homeAddress(String v) {
+    _prefs.setString('homeAddress', v.trim());
+    notifyListeners();
+  }
+
+  String get workAddress => _prefs.getString('workAddress') ?? '';
+  set workAddress(String v) {
+    _prefs.setString('workAddress', v.trim());
+    notifyListeners();
+  }
+
+  // ---- Road speed limits ----------------------------------------------------
+
+  /// Look up the road's limit on OpenStreetMap.
+  bool get roadLimits => _prefs.getBool('roadLimits') ?? true;
+  set roadLimits(bool v) {
+    _prefs.setBool('roadLimits', v);
+    notifyListeners();
+  }
+
+  /// km/h over the limit allowed before the warning beeps.
+  int get limitMargin => _prefs.getInt('limitMargin') ?? 5;
+  set limitMargin(int v) {
+    _prefs.setInt('limitMargin', v);
+    notifyListeners();
+  }
+
+  // ---- Car papers -----------------------------------------------------------
+
+  DateTime? paperDate(Paper p) {
+    final ms = _prefs.getInt('paper_${p.id}');
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  void setPaperDate(Paper p, DateTime? d) {
+    d == null
+        ? _prefs.remove('paper_${p.id}')
+        : _prefs.setInt('paper_${p.id}', d.millisecondsSinceEpoch);
+    notifyListeners();
+  }
+
+  /// Days until [p] expires (negative = expired), or null when not set.
+  int? paperDaysLeft(Paper p, [DateTime? now]) {
+    final d = paperDate(p);
+    if (d == null) return null;
+    final today = DateUtils.dateOnly(now ?? DateTime.now());
+    return DateUtils.dateOnly(d).difference(today).inDays;
+  }
+
+  /// How many days before expiry to start reminding.
+  int get paperWarnDays => _prefs.getInt('paperWarnDays') ?? 30;
+  set paperWarnDays(int v) {
+    _prefs.setInt('paperWarnDays', v);
+    notifyListeners();
+  }
+
+  /// Papers expiring soon or expired, soonest first.
+  List<Paper> papersDue([DateTime? now]) {
+    final due = [
+      for (final p in papers)
+        if ((paperDaysLeft(p, now) ?? 9999) <= paperWarnDays) p,
+    ];
+    due.sort(
+      (a, b) => paperDaysLeft(a, now)!.compareTo(paperDaysLeft(b, now)!),
+    );
+    return due;
+  }
+
+  // ---- Phone ----------------------------------------------------------------
+
+  List<Map<String, String>> get phoneFavourites {
+    final raw = _prefs.getString('phoneFavourites');
+    if (raw == null) return const [];
+    try {
+      return [
+        for (final m in jsonDecode(raw) as List)
+          Map<String, String>.from(m as Map),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  set phoneFavourites(List<Map<String, String>> v) {
+    _prefs.setString('phoneFavourites', jsonEncode(v));
+    notifyListeners();
+  }
+
+  // ---- Hybrid battery -------------------------------------------------------
+
+  /// Custom OBD commands for the hybrid battery, separated by ";". Empty
+  /// uses the standard PID 015B.
+  String get hybridQuery => _prefs.getString('hybridQuery') ?? '';
+  set hybridQuery(String v) {
+    _prefs.setString('hybridQuery', v.trim());
+    notifyListeners();
+  }
+
+  /// Which reply byte holds the charge (0 = first data byte, "A").
+  int get hybridByte => _prefs.getInt('hybridByte') ?? 0;
+  set hybridByte(int v) {
+    _prefs.setInt('hybridByte', v);
+    notifyListeners();
+  }
+
+  int get hybridScale => _prefs.getInt('hybridScale') ?? 0;
+  set hybridScale(int v) {
+    _prefs.setInt('hybridScale', v);
+    notifyListeners();
+  }
+
+  // ---- Fuel range ----------------------------------------------------------
+
+  /// Fuel tank size in litres (Aqua: 36 L).
+  int get tankLiters => _prefs.getInt('tankLiters') ?? 36;
+  set tankLiters(int v) {
+    _prefs.setInt('tankLiters', v);
+    notifyListeners();
+  }
+
+  /// Warn when the range drops below this (0 = off).
+  int get lowFuelKm => _prefs.getInt('lowFuelKm') ?? 50;
+  set lowFuelKm(int v) {
+    _prefs.setInt('lowFuelKm', v);
+    notifyListeners();
+  }
+
+  // ---- Driving reminders ----------------------------------------------------
+
+  /// Suggest a break after this many hours of driving (0 = off).
+  double get breakHours => _prefs.getDouble('breakHours') ?? 2;
+  set breakHours(double v) {
+    _prefs.setDouble('breakHours', v);
+    notifyListeners();
+  }
+
+  bool get lightsReminder => _prefs.getBool('lightsReminder') ?? true;
+  set lightsReminder(bool v) {
+    _prefs.setBool('lightsReminder', v);
+    notifyListeners();
+  }
+
+  /// Show the score and a tip after each drive.
+  bool get driveScoreTips => _prefs.getBool('driveScoreTips') ?? true;
+  set driveScoreTips(bool v) {
+    _prefs.setBool('driveScoreTips', v);
+    notifyListeners();
+  }
+
+  // ---- Phone link (CarPlay / Android Auto apps) ------------------------------
+
+  String? get projectionApp => _prefs.getString('projectionApp');
+  set projectionApp(String? v) {
+    v == null
+        ? _prefs.remove('projectionApp')
+        : _prefs.setString('projectionApp', v);
+    notifyListeners();
+  }
+
+  /// Open the phone-link app when a phone connects.
+  bool get autoProjection => _prefs.getBool('autoProjection') ?? true;
+  set autoProjection(bool v) {
+    _prefs.setBool('autoProjection', v);
+    notifyListeners();
+  }
+
+  // ---- Car and driver -------------------------------------------------------
+
+  String get carBrand => _prefs.getString('carBrand') ?? '';
+  set carBrand(String v) {
+    _prefs.setString('carBrand', v.trim());
+    notifyListeners();
+  }
+
+  String get carModelName => _prefs.getString('carModelName') ?? '';
+  set carModelName(String v) {
+    _prefs.setString('carModelName', v.trim());
+    notifyListeners();
+  }
+
+  /// e.g. "2015" (empty when not set).
+  String get carYear => _prefs.getString('carYear') ?? '';
+  set carYear(String v) {
+    _prefs.setString('carYear', v.trim());
+    notifyListeners();
+  }
+
+  /// Number plate, e.g. "CAB-1234" (empty when not set).
+  String get carPlate => _prefs.getString('carPlate') ?? '';
+  set carPlate(String v) {
+    _prefs.setString('carPlate', v.trim().toUpperCase());
+    notifyListeners();
+  }
+
+  /// "Toyota Aqua"
+  String get carName =>
+      [carBrand, carModelName].where((p) => p.isNotEmpty).join(' ');
+
+  /// The driver's first name, used in greetings (empty when not set).
+  String get userName => _prefs.getString('userName') ?? '';
+  set userName(String v) {
+    _prefs.setString('userName', v.trim());
+    notifyListeners();
+  }
+
+  /// The driver's own car photo (replaces the built-in picture).
+  String? get carImagePath => _prefs.getString('carImagePath');
+  set carImagePath(String? v) {
+    v == null
+        ? _prefs.remove('carImagePath')
+        : _prefs.setString('carImagePath', v);
+    notifyListeners();
+  }
+
+  /// The built-in Toyota Aqua photo, by paint name (see `aquaPaints`), or
+  /// null when not chosen.
+  String? get carPhoto => _prefs.getString('carPhoto');
+  set carPhoto(String? v) {
+    v == null ? _prefs.remove('carPhoto') : _prefs.setString('carPhoto', v);
+    notifyListeners();
+  }
+
+  /// A car picture is chosen.
+  bool get hasCarPicture => carImagePath != null || carPhoto != null;
+
+  /// Mirror the own photo so the car faces left like the built-in ones.
+  bool get carImageFlip => _prefs.getBool('carImageFlip') ?? false;
+  set carImageFlip(bool v) {
+    _prefs.setBool('carImageFlip', v);
+    notifyListeners();
+  }
+
+  /// The car's wheels turn on screen while you drive.
+  bool get turningWheels => _prefs.getBool('turningWheels') ?? true;
+  set turningWheels(bool v) {
+    _prefs.setBool('turningWheels', v);
+    notifyListeners();
+  }
+
+  /// The car on screen dips, squats and bounces as you drive.
+  bool get bodyMovement => _prefs.getBool('bodyMovement') ?? true;
+  set bodyMovement(bool v) {
+    _prefs.setBool('bodyMovement', v);
+    notifyListeners();
+  }
+
+  Suspension get suspension => Suspension.values.firstWhere(
+    (v) => v.name == _prefs.getString('suspension'),
+    orElse: () => Suspension.natural,
+  );
+  set suspension(Suspension v) {
+    _prefs.setString('suspension', v.name);
+    notifyListeners();
+  }
+
+  int _custom(String key, int Function(Suspension) of) =>
+      suspension == Suspension.custom
+      ? _prefs.getInt(key) ?? 100
+      : of(suspension);
+
+  /// Braking dive, acceleration squat and road bounce in percent.
+  int get brakeDive => _custom('brakeDive', (s) => s.dive);
+  int get accelSquat => _custom('accelSquat', (s) => s.squat);
+  int get roadBounce => _custom('roadBounce', (s) => s.bounce);
+
+  /// Moving one slider switches to Custom, starting from the current preset.
+  void setSuspensionAmount(String key, int v) {
+    if (suspension != Suspension.custom) {
+      _prefs.setInt('brakeDive', brakeDive);
+      _prefs.setInt('accelSquat', accelSquat);
+      _prefs.setInt('roadBounce', roadBounce);
+      _prefs.setString('suspension', Suspension.custom.name);
+    }
+    _prefs.setInt(key, v);
+    notifyListeners();
+  }
+
+  /// At night the road slides past in the headlights while you drive.
+  bool get nightRoad => _prefs.getBool('nightRoad') ?? true;
+  set nightRoad(bool v) {
+    _prefs.setBool('nightRoad', v);
+    notifyListeners();
+  }
+
+  /// Link to update.json built into this copy by tool/release.sh (from
+  /// tool/release.conf). Empty in builds made without it.
+  static const builtInUpdateUrl = String.fromEnvironment('UPDATE_URL');
+
+  /// Link to update.json for "Check for updates": the built-in one, unless
+  /// one was typed in Settings (only offered when there's none built in).
+  String get updateUrl {
+    final own = _prefs.getString('updateUrl') ?? '';
+    return own.isNotEmpty ? own : builtInUpdateUrl;
+  }
+
+  /// Look for a new version once a day and say so on the home screen.
+  bool get autoUpdateCheck => _prefs.getBool('autoUpdateCheck') ?? true;
+  set autoUpdateCheck(bool v) {
+    _prefs.setBool('autoUpdateCheck', v);
+    notifyListeners();
+  }
+
+  /// When the last automatic check ran (ms since epoch).
+  int get lastUpdateCheck => _prefs.getInt('lastUpdateCheck') ?? 0;
+  set lastUpdateCheck(int v) => _prefs.setInt('lastUpdateCheck', v);
+
+  /// A build the driver said "later" to: not announced again.
+  int get skippedUpdateBuild => _prefs.getInt('skippedUpdateBuild') ?? 0;
+  set skippedUpdateBuild(int v) => _prefs.setInt('skippedUpdateBuild', v);
+
+  set updateUrl(String v) {
+    _prefs.setString('updateUrl', v.trim());
+    notifyListeners();
+  }
+
+  /// Hide Android's status and navigation bars.
+  bool get fullScreen => _prefs.getBool('fullScreen') ?? true;
+  set fullScreen(bool v) {
+    _prefs.setBool('fullScreen', v);
+    applyFullScreen();
+    notifyListeners();
+  }
+
+  void applyFullScreen() => SystemChrome.setEnabledSystemUIMode(
+    fullScreen ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+  );
+
+  /// Show the welcome screen each time the car starts.
+  bool get startSplash => _prefs.getBool('startSplash') ?? true;
+  set startSplash(bool v) {
+    _prefs.setBool('startSplash', v);
+    notifyListeners();
+  }
+
+  /// Seconds the welcome screen stays up.
+  int get splashSeconds => _prefs.getInt('splashSeconds') ?? 4;
+  set splashSeconds(int v) {
+    _prefs.setInt('splashSeconds', v);
+    notifyListeners();
+  }
+
+  /// Fill unassigned dock slots with the first installed candidate app.
+  void fillDockDefaults(List<AppInfo> apps) {
+    final installed = {for (final a in apps) a.package};
+    for (final slot in dockSlots) {
+      if (_prefs.getBool('dock_${slot.id}_set') == true) continue;
+      String? pick;
+      for (final c in slot.candidates) {
+        if (installed.contains(c)) {
+          pick = c;
+          break;
+        }
+      }
+      // Fall back to matching the slot name against app labels.
+      pick ??= apps
+          .where(
+            (a) => a.label.toLowerCase().contains(slot.label.toLowerCase()),
+          )
+          .map((a) => a.package)
+          .firstOrNull;
+      // Fall back to the launcher's own player.
+      if (pick == null && slot.id == 'music') pick = 'builtin:music';
+      if (pick == null && slot.id == 'radio') pick = 'builtin:radio';
+      if (pick == null && slot.id == 'phone') pick = 'builtin:phone';
+      if (pick != null && pick != dockApp(slot.id)) {
+        _prefs.setString('dock_${slot.id}', pick);
+      }
+    }
+    // Always notify: the dock needs to redraw with app icons once the list is loaded.
+    notifyListeners();
+  }
+}
