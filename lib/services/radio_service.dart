@@ -107,7 +107,8 @@ class RadioService {
     return null;
   }
 
-  /// Plays [station]; next/previous step through the favourites.
+  /// Plays [station]; next/previous step through the favourites, also from a
+  /// station that isn't one of them.
   static Future<void> play(Station station) async {
     _lastPlayed = station;
     final favs = favourites;
@@ -115,7 +116,10 @@ class RadioService {
     if (i >= 0) {
       await Extra.playQueue([for (final f in favs) f.playItem], i);
     } else {
-      await Extra.playQueue([station.playItem], 0);
+      await Extra.playQueue([
+        station.playItem,
+        for (final f in favs) f.playItem,
+      ], 0);
     }
   }
 }

@@ -20,6 +20,7 @@ import 'services/settings.dart';
 import 'services/speed_limits.dart';
 import 'services/trip_log.dart';
 import 'services/weather_service.dart';
+import 'services/wheel_bridge.dart';
 import 'widgets/message_popup.dart';
 import 'widgets/call_banner.dart';
 import 'widgets/dash_card.dart';
@@ -74,6 +75,7 @@ Future<void> main() async {
   AutoBrightness.start();
   MessageSettingsSync.start();
   ReverseCamera.start();
+  WheelBridge.start();
 }
 
 class CarLauncherApp extends StatelessWidget {

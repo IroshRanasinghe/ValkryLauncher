@@ -186,8 +186,9 @@ class MusicService : Service() {
 
     private fun skip(by: Int) {
         if (queue.isEmpty()) return
-        // "Previous" restarts the song when more than 3 s in.
-        if (by < 0 && prepared && (player?.currentPosition ?: 0) > 3000) {
+        // "Previous" restarts the song when more than 3 s in. A radio station
+        // has no beginning, so there it always changes the station.
+        if (by < 0 && !queue[index].stream && prepared && (player?.currentPosition ?: 0) > 3000) {
             player?.seekTo(0); publish(); return
         }
         index = (index + by + queue.size) % queue.size

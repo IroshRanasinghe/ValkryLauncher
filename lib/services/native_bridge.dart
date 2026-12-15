@@ -146,6 +146,13 @@ class NativeBridge {
     _listen();
   }
 
+  /// The Home button was pressed (also when the launcher is already open).
+  static void onHome(VoidCallback handler) {
+    _home = handler;
+    _listen();
+  }
+
+  static VoidCallback? _home;
   static VoidCallback? _carStart;
   static void Function(Map<String, dynamic>)? _phoneLink;
 
@@ -153,6 +160,8 @@ class NativeBridge {
     switch (call.method) {
       case 'carStart':
         _carStart?.call();
+      case 'home':
+        _home?.call();
       case 'phoneLink':
         _phoneLink?.call(Map<String, dynamic>.from(call.arguments as Map));
     }
@@ -242,7 +251,7 @@ class NativeBridge {
   static Future<void> openHomeSettings() =>
       _system.invokeMethod('openHomeSettings');
 
-  /// Sends play / pause / next / previous. False when nothing can play.
+  /// Sends play / pause / toggle / next / previous. False when nothing can play.
   static Future<bool> mediaCommand(String command) async =>
       await _system.invokeMethod<bool>('mediaCommand', {'command': command}) ??
       false;

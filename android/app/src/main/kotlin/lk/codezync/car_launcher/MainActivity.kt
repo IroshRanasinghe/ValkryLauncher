@@ -24,6 +24,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.KeyEvent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -173,6 +174,7 @@ class MainActivity : FlutterActivity() {
         }
         MoreChannel(this, messenger, extra!!)
         UpdateChannel(this, messenger, extra!!)
+        WheelKeys.attach(this, messenger)
 
         val channel = MethodChannel(messenger, "car_launcher/system")
         systemChannel = channel
@@ -266,6 +268,9 @@ class MainActivity : FlutterActivity() {
                     when (call.argument<String>("command")) {
                         "play" -> t?.play()
                         "pause" -> t?.pause()
+                        "toggle" ->
+                            if (controller?.playbackState?.state == PlaybackState.STATE_PLAYING) t?.pause()
+                            else t?.play()
                         "next" -> t?.skipToNext()
                         "previous" -> t?.skipToPrevious()
                     }
@@ -349,6 +354,7 @@ class MainActivity : FlutterActivity() {
     override fun onPause() {
         super.onPause()
         OverlayService.launcherVisible = false
+        WheelKeys.stopLearning()
     }
 
     override fun onResume() {
@@ -356,6 +362,16 @@ class MainActivity : FlutterActivity() {
         OverlayService.launcherVisible = true
         // Notification access may have just been granted in Settings.
         if (mediaSink != null) startMediaWatch()
+    }
+
+    // Steering wheel buttons while the accessibility service is off.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        (!WheelKeyService.connected && WheelKeys.handle(event)) || super.dispatchKeyEvent(event)
+
+    // Home pressed: show the dashboard, not whichever screen was open.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) systemChannel?.invokeMethod("home", null)
     }
 
     // The launcher is the home screen: Back must never leave it.
@@ -374,6 +390,7 @@ class MainActivity : FlutterActivity() {
         tone?.release()
         carLink.disconnect()
         extra?.widgets?.stop()
+        WheelKeys.detach()
         super.onDestroy()
     }
 

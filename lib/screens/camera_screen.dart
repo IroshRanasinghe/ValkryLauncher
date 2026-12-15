@@ -17,6 +17,7 @@ class ReverseCamera {
   ReverseCamera._();
 
   static bool _open = false;
+  static bool get isOpen => _open;
 
   static void start() {
     ReverseWatch.instance.start();

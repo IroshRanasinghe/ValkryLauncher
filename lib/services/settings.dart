@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../widgets/car_view.dart';
 import 'native_bridge.dart';
+import 'wheel_buttons.dart';
 
 /// followCar: dark whenever the head unit is in night mode (most units switch
 /// with the headlights). Kept last so saved choices keep their numbers.
@@ -708,6 +709,25 @@ class AppSettings extends ChangeNotifier {
 
   set radioFavourites(List<Map<String, String>> v) {
     _prefs.setString('radioFavourites', jsonEncode(v));
+    notifyListeners();
+  }
+
+  /// Steering wheel buttons the driver gave an action. Damaged data counts as
+  /// none, so it can never stop the launcher from starting.
+  List<WheelButton> get wheelButtons {
+    final raw = _prefs.getString('wheelButtons');
+    if (raw == null) return [];
+    try {
+      return [
+        for (final m in jsonDecode(raw) as List) WheelButton.fromMap(m as Map),
+      ];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  set wheelButtons(List<WheelButton> v) {
+    _prefs.setString('wheelButtons', jsonEncode([for (final b in v) b.toMap()]));
     notifyListeners();
   }
 

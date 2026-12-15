@@ -40,6 +40,13 @@ class PhoneCall {
   /// Connected (the dialer shows a running timer) rather than ringing.
   final bool inProgress;
 
+  /// The dialer's own Answer / Hang up (or Decline) button, -1 when it has none.
+  int get answerIndex => _find(RegExp(r'\b(answer|accept|pick ?up)\b'));
+  int get hangUpIndex =>
+      _find(RegExp(r'\b(hang ?up|end|decline|reject|dismiss)\b'));
+
+  int _find(RegExp r) => actions.indexWhere((a) => r.hasMatch(a.toLowerCase()));
+
   factory PhoneCall.fromMap(Map<String, dynamic> m) => PhoneCall(
     key: m['key'] as String,
     caller: m['caller'] as String? ?? '',

@@ -18,6 +18,7 @@ import 'service_page.dart';
 import 'settings_sheet.dart';
 import 'setup_screen.dart';
 import 'start_splash.dart';
+import 'steering_wheel_page.dart';
 import 'update_section.dart';
 
 enum SettingsSection {
@@ -26,6 +27,7 @@ enum SettingsSection {
   sound('Sound', Icons.equalizer_rounded),
   start('Music & car start', Icons.music_note_outlined),
   car('Car', Icons.directions_car_outlined),
+  wheel('Steering wheel', Icons.adjust_rounded),
   service('Service', Icons.build_outlined),
   link('Doors & car data', Icons.sensors_rounded),
   camera('Reverse camera', Icons.videocam_outlined),
@@ -121,6 +123,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               SettingsSection.sound => EqualizerPanel(),
                               SettingsSection.start => _StartPage(),
                               SettingsSection.car => _CarPage(),
+                              SettingsSection.wheel => SteeringWheelPage(),
                               SettingsSection.link => CarLinkPage(),
                               SettingsSection.camera => CameraSettingsPage(),
                               SettingsSection.phoneLink => PhoneLinkPage(),
@@ -141,7 +144,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _tiles() => LayoutBuilder(
     builder: (context, box) {
       const gap = 16.0;
-      final cols = box.maxWidth > 900 ? 5 : 3;
+      final cols = box.maxWidth > 900 ? 6 : 3;
       final rows = (SettingsSection.values.length / cols).ceil();
       final w = (box.maxWidth - gap * (cols - 1)) / cols;
       final h = ((box.maxHeight - 16 - gap * (rows - 1)) / rows).clamp(
