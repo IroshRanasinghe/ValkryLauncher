@@ -1,7 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import '../screens/start_splash.dart';
 
+import 'app_update.dart';
 import 'car_link.dart';
 import 'drive_tracker.dart';
 import 'extra_bridge.dart';
@@ -14,7 +17,10 @@ import 'trip_log.dart';
 class CarStart {
   CarStart._();
 
+  static StreamSubscription<NowPlaying>? _playing;
+
   static Future<void> init() async {
+    _playing ??= NativeBridge.nowPlaying.listen(onNowPlaying, onError: (_) {});
     NativeBridge.onCarStart(run);
     if (await NativeBridge.consumeCarStart()) run();
   }
@@ -46,18 +52,38 @@ class CarStart {
       case StartAction.none:
         break;
       case StartAction.music:
-        if (!await NativeBridge.mediaCommand('play')) {
-          // No music session yet: open the music app, then press play.
-          final pkg = s.dockApp('music');
-          if (pkg != null && await NativeBridge.launch(pkg)) {
-            await Future<void>.delayed(const Duration(seconds: 3));
-            await NativeBridge.mediaCommand('play');
-          }
-        }
+        await resumeMusic();
       case StartAction.nav:
         _open(s.dockApp('nav'));
       case StartAction.radio:
         _open(s.dockApp('radio'));
+    }
+  }
+
+  /// Remembers which app plays music.
+  @visibleForTesting
+  static void onNowPlaying(NowPlaying np) {
+    final pkg = np.package, s = AppSettings.instance;
+    if (np.playing && pkg != null && pkg != s.lastPlayer) s.lastPlayer = pkg;
+  }
+
+  /// Carries on with the music from the last drive.
+  @visibleForTesting
+  static Future<void> resumeMusic() async {
+    final s = AppSettings.instance;
+    final pkg = s.dockApp('music');
+    final own = pkg == 'builtin:music';
+    // The launcher's own player comes first when it played last: another
+    // app's session (often Bluetooth's) may already be there but silent.
+    final last = s.lastPlayer;
+    final ownLast = last == AppUpdate.packageName || (last == null && own);
+    if (ownLast && await Extra.resumePlayer()) return;
+    if (await NativeBridge.mediaCommand('play')) return;
+    if (own && !ownLast && await Extra.resumePlayer()) return;
+    // No music session yet: open the music app, then press play.
+    if (pkg != null && await NativeBridge.launch(pkg)) {
+      await Future<void>.delayed(const Duration(seconds: 3));
+      await NativeBridge.mediaCommand('play');
     }
   }
 

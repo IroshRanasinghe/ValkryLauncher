@@ -18,7 +18,9 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 
 /**
  * The launcher's own player: music files from USB / SD / internal storage
@@ -45,6 +47,21 @@ class MusicService : Service() {
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
         }
 
+        /**
+         * Carries on with what was playing last, also after a restart of the
+         * unit. False when there is nothing to carry on with.
+         */
+        fun resumeLast(ctx: Context): Boolean {
+            if (instance?.player == null && !SavedQueue.exists(ctx)) return false
+            val i = Intent(ctx, MusicService::class.java).setAction("resume")
+            return try {
+                if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
+                true
+            } catch (_: IllegalStateException) {
+                false // Android 12+: not while another app is on screen
+            }
+        }
+
         fun stop(ctx: Context) {
             ctx.startService(Intent(ctx, MusicService::class.java).setAction("stop"))
         }
@@ -59,11 +76,35 @@ class MusicService : Service() {
     private var prepared = false
     private var playWhenReady = true
 
+    private lateinit var saved: SavedQueue
+    private val main = Handler(Looper.getMainLooper())
+
+    /** Where to start the next song that gets ready, in ms. */
+    private var startAt = 0
+
+    /** Last known position of the current song, in ms. */
+    private var place = 0
+
+    /** The current song could not be opened or broke off. */
+    private var broken = false
+
+    /** Tries left to open the resumed song: USB and internet wake up late. */
+    private var retries = 0
+    private val retry = Runnable { load(true) }
+
+    private val saveTick = object : Runnable {
+        override fun run() {
+            savePlace()
+            main.postDelayed(this, 5000)
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         instance = this
+        saved = SavedQueue(this)
         AudioFx.init(this)
         audio = getSystemService(AUDIO_SERVICE) as AudioManager
         session = MediaSession(this, "CarLauncherPlayer").apply {
@@ -93,8 +134,10 @@ class MusicService : Service() {
             "load" -> {
                 queue = pendingQueue
                 index = pendingIndex.coerceIn(0, (queue.size - 1).coerceAtLeast(0))
-                load(true)
+                saved.saveItems(queue)
+                play()
             }
+            "resume" -> resumeLast()
             "toggle" -> if (player?.isPlaying == true) pause() else resume()
             "next" -> skip(1)
             "prev" -> skip(-1)
@@ -103,10 +146,69 @@ class MusicService : Service() {
         return START_NOT_STICKY
     }
 
+    /** Plays the song at [index] from its beginning. */
+    private fun play() {
+        startAt = 0
+        place = 0
+        retries = 0
+        queue.getOrNull(index)?.let { saved.savePlace(it.uri, index, 0) }
+        load(true)
+    }
+
+    private fun resumeLast() {
+        val item = queue.getOrNull(index)
+        if (item != null) {
+            if (player?.isPlaying == true) return
+            // A paused radio connection is dead by now: open it again.
+            if (item.stream || !prepared) {
+                retries = 20
+                load(true)
+            } else {
+                resume()
+            }
+            return
+        }
+        saved.read { s ->
+            main.post {
+                if (instance !== this || queue.isNotEmpty()) return@post // something was chosen
+                if (s == null) return@post shutdown()
+                queue = s.items
+                index = s.index
+                startAt = s.position
+                retries = 20
+                load(true)
+            }
+        }
+    }
+
+    private fun savePlace() {
+        val item = queue.getOrNull(index) ?: return
+        if (!prepared) return
+        place = if (item.stream) 0 else player?.currentPosition ?: 0
+        saved.savePlace(item.uri, index, place)
+    }
+
+    /** The song can't be opened: try again a little later, or say so. */
+    private fun failed(message: String) {
+        // Broke off half-way, such as a USB stick losing power: go on from there.
+        if (prepared) startAt = place
+        prepared = false
+        broken = true
+        if (retries > 0 && playWhenReady) {
+            retries--
+            main.postDelayed(retry, 3000)
+            publish(buffering = true)
+        } else {
+            publish(error = message)
+        }
+    }
+
     private fun load(play: Boolean) {
+        main.removeCallbacks(retry)
         val item = queue.getOrNull(index) ?: return shutdown()
         player?.release()
         prepared = false
+        broken = false
         playWhenReady = play
         val p = MediaPlayer()
         player = p
@@ -118,21 +220,24 @@ class MusicService : Service() {
         )
         p.setOnPreparedListener {
             prepared = true
+            retries = 0
+            if (!item.stream && startAt in 1 until it.duration) it.seekTo(startAt)
+            startAt = 0
             announceSession(it.audioSessionId)
             if (playWhenReady) resume() else publish()
         }
         p.setOnCompletionListener { if (!item.stream) skip(1) }
         p.setOnErrorListener { _, _, _ ->
-            publish(error = "Can't play ${item.title}")
+            failed("Can't play ${item.title}")
             true
         }
         try {
             p.setDataSource(this, Uri.parse(item.uri))
             p.prepareAsync()
+            publish(buffering = true)
         } catch (e: Exception) {
-            publish(error = "Can't open ${item.title}")
+            failed("Can't open ${item.title}")
         }
-        publish(buffering = true)
     }
 
     private fun announceSession(id: Int) {
@@ -171,16 +276,22 @@ class MusicService : Service() {
 
     private fun resume() {
         val p = player ?: return
+        if (broken) return load(true)
         if (!prepared) { playWhenReady = true; return }
         if (!requestFocus()) return
         p.setVolume(1f, 1f)
         p.start()
+        main.removeCallbacks(saveTick)
+        main.post(saveTick)
         publish()
     }
 
     private fun pause() {
         playWhenReady = false
+        main.removeCallbacks(retry)
+        main.removeCallbacks(saveTick)
         if (prepared && player?.isPlaying == true) player?.pause()
+        savePlace()
         publish()
     }
 
@@ -192,10 +303,12 @@ class MusicService : Service() {
             player?.seekTo(0); publish(); return
         }
         index = (index + by + queue.size) % queue.size
-        load(true)
+        play()
     }
 
     private fun shutdown() {
+        savePlace()
+        main.removeCallbacksAndMessages(null)
         player?.release()
         player = null
         prepared = false
@@ -206,6 +319,7 @@ class MusicService : Service() {
     }
 
     override fun onDestroy() {
+        main.removeCallbacksAndMessages(null)
         player?.release()
         session.release()
         instance = null

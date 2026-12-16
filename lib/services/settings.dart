@@ -400,6 +400,10 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The app that played music last, for "Resume music". Saved quietly.
+  String? get lastPlayer => _prefs.getString('lastPlayer');
+  set lastPlayer(String v) => _prefs.setString('lastPlayer', v);
+
   /// Reset the trip counter on every car start.
   bool get resetTripOnStart => _prefs.getBool('resetTripOnStart') ?? true;
   set resetTripOnStart(bool v) {

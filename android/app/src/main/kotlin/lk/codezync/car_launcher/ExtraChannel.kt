@@ -138,6 +138,7 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
                 MusicService.play(activity, queue, call.argument<Int>("index") ?: 0)
                 result.success(true)
             }
+            "resumePlayer" -> result.success(MusicService.resumeLast(activity))
             "stopPlayer" -> {
                 MusicService.stop(activity)
                 result.success(true)

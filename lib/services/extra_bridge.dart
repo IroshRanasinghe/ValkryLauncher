@@ -111,6 +111,11 @@ class Extra {
         'index': index,
       });
 
+  /// Carries on with what the launcher's own player played last. False when
+  /// it has nothing to carry on with.
+  static Future<bool> resumePlayer() async =>
+      await _call<bool>('resumePlayer') ?? false;
+
   static Future<void> stopPlayer() => _call('stopPlayer');
 
   // ---- Floating speed ----
