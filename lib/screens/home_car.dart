@@ -79,8 +79,11 @@ class HomeCar extends StatelessWidget {
         width: 1000,
         child: ListenableBuilder(
           listenable: AppSettings.instance,
-          builder: (_, _) =>
-              CarStage(color: AppSettings.instance.carColor, night: night),
+          builder: (_, _) => CarStage(
+            color: AppSettings.instance.carColor,
+            night: night,
+            side: AppSettings.instance.carSide,
+          ),
         ),
       ),
     ),

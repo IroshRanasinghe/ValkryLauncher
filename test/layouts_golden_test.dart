@@ -44,6 +44,21 @@ void main() {
     await shoot(t, 'home_aqua_photo', prefs: {'carPhoto': 'red'});
   });
 
+  // The sides the driver can turn the car to.
+  for (final (side, angle) in [('front', 90), ('left', 180), ('rear', 270)]) {
+    for (final night in [true, false]) {
+      final name = 'home_aqua_${side}_${night ? 'night' : 'day'}';
+      testWidgets(name, (t) async {
+        await shoot(
+          t,
+          name,
+          prefs: {'layout': 'showroom', 'carPhoto': 'grey', 'carAngle': angle},
+          night: night,
+        );
+      });
+    }
+  }
+
   testWidgets('settings page', (t) async {
     await shoot(
       t,

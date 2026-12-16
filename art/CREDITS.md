@@ -12,3 +12,8 @@ Original download kept in `art/source/aqua_blue_left.jpg`.
 ## assets/cars/aqua/aqua_night.png
 
 Same photo with its colours dimmed to a cool tone (R×0.60, G×0.64, B×0.72), shown at night.
+
+## assets/cars/aqua_photo/{black,grey}_{front,rear}.webp
+
+- Source: the multi-view renders in the project root, `Black Toyota Aqua Multi-View Render.png` and `Toyota Aqua 2011 Gray Metallic Color Guide.png`
+- Changes: front and rear cut out, background and shadow removed, placed on the side photos' 1200 × 474 canvas (`art/turn_views.py`).

@@ -9,14 +9,42 @@ import '../services/drive_tracker.dart';
 import '../services/settings.dart';
 import 'dash_card.dart';
 
+/// The sides of the car that can be shown, in the order it turns.
+enum CarSide {
+  right(0, 'Right side'),
+  front(90, 'Front'),
+  left(180, 'Left side'),
+  rear(270, 'Rear');
+
+  const CarSide(this.angle, this.label);
+
+  /// How far the car has turned from its right side, in degrees.
+  final int angle;
+  final String label;
+
+  /// Front or rear: the car is narrow and its wheels can't be seen turning.
+  bool get isEnd => this == front || this == rear;
+}
+
 /// Paints of the built-in Toyota Aqua photo (assets/cars/aqua_photo/).
 class AquaPaint {
-  const AquaPaint(this.name, this.label, this.color);
+  const AquaPaint(this.name, this.label, this.color, {this.hasEnds = false});
   final String name;
   final String label;
   final Color color;
 
-  String get asset => 'assets/cars/aqua_photo/$name.webp';
+  /// Front and rear pictures exist for this paint.
+  final bool hasEnds;
+
+  List<CarSide> get sides => [
+    for (final side in CarSide.values)
+      if (hasEnds || !side.isEnd) side,
+  ];
+
+  /// The left side is the right side's picture, mirrored when drawn.
+  String assetFor(CarSide side) => side.isEnd
+      ? 'assets/cars/aqua_photo/${name}_${side.name}.webp'
+      : 'assets/cars/aqua_photo/$name.webp';
 }
 
 const aquaPaints = <AquaPaint>[
@@ -29,8 +57,8 @@ const aquaPaints = <AquaPaint>[
   AquaPaint('darkplum', 'Dark red mica', Color(0xFF3E2440)),
   AquaPaint('white', 'Super white II', Color(0xFFEDEDEF)),
   AquaPaint('silver', 'Silver metallic', Color(0xFFB4B6BA)),
-  AquaPaint('grey', 'Gray metallic', Color(0xFF5E5E62)),
-  AquaPaint('black', 'Black mica', Color(0xFF1E1E22)),
+  AquaPaint('grey', 'Gray metallic', Color(0xFF5E5E62), hasEnds: true),
+  AquaPaint('black', 'Black mica', Color(0xFF1E1E22), hasEnds: true),
 ];
 
 AquaPaint? aquaPaint(String? name) {
@@ -48,6 +76,7 @@ class CarView extends StatelessWidget {
     required this.color,
     required this.night,
     this.motion = CarMotion.still,
+    this.side = CarSide.right,
   });
 
   final Color color;
@@ -55,6 +84,9 @@ class CarView extends StatelessWidget {
 
   /// Wheel turn and body movement while driving.
   final CarMotion motion;
+
+  /// The side of the built-in car to show. An own photo has only one.
+  final CarSide side;
 
   @override
   Widget build(BuildContext context) {
@@ -76,14 +108,23 @@ class CarView extends StatelessWidget {
     }
     final paint = aquaPaint(AppSettings.instance.carPhoto);
     if (paint != null) {
-      if (motion.isStill) {
+      final image = AssetImage(paint.assetFor(side));
+      if (side.isEnd) {
+        // From the front or rear only the bumps of the road can be seen.
         return _Photo(
-          image: AssetImage(paint.asset),
-          id: paint.asset,
+          image: image,
+          id: image.assetName,
           flip: false,
+          shadowWidth: 0.47,
+          lift: motion.lift / _MovingAqua._h,
         );
       }
-      return _MovingAqua(image: AssetImage(paint.asset), motion: motion);
+      return Transform.flip(
+        flipX: side == CarSide.left,
+        child: motion.isStill
+            ? _Photo(image: image, id: image.assetName, flip: false)
+            : _MovingAqua(image: image, motion: motion),
+      );
     }
     // No picture chosen yet.
     return AspectRatio(
@@ -171,7 +212,9 @@ class _MovingAqua extends StatelessWidget {
         return Stack(
           clipBehavior: Clip.none,
           children: [
-            Positioned.fill(child: CustomPaint(painter: _PhotoShadowPainter())),
+            const Positioned.fill(
+              child: CustomPaint(painter: _PhotoShadowPainter()),
+            ),
             for (final c in _wheels) disc(c, _well, 0),
             for (final c in _wheels) disc(c, _tyre, motion.wheelAngle),
             Transform.translate(
@@ -214,26 +257,44 @@ class _WheelHoles extends CustomClipper<Path> {
 
 /// A car photo (the driver's own or the built-in Aqua), with a ground shadow.
 class _Photo extends StatelessWidget {
-  const _Photo({required this.image, required this.id, required this.flip});
+  const _Photo({
+    required this.image,
+    required this.id,
+    required this.flip,
+    this.shadowWidth = _PhotoShadowPainter.sideWidth,
+    this.lift = 0,
+  });
 
   final ImageProvider image;
   final String id;
   final bool flip;
 
+  /// Shadow width as a share of the picture's width.
+  final double shadowWidth;
+
+  /// How far the car sits from its place, as a share of its height:
+  /// negative is up. The shadow stays on the ground.
+  final double lift;
+
   @override
   Widget build(BuildContext context) => Stack(
     children: [
-      Positioned.fill(child: CustomPaint(painter: _PhotoShadowPainter())),
-      Transform.flip(
-        flipX: flip,
-        child: Image(
-          image: image,
-          key: ValueKey(id),
-          gaplessPlayback: true,
-          filterQuality: FilterQuality.medium,
-          errorBuilder: (_, _, _) => const AspectRatio(
-            aspectRatio: 2.4,
-            child: Center(child: Icon(Icons.broken_image_outlined, size: 64)),
+      Positioned.fill(
+        child: CustomPaint(painter: _PhotoShadowPainter(shadowWidth)),
+      ),
+      FractionalTranslation(
+        translation: Offset(0, lift),
+        child: Transform.flip(
+          flipX: flip,
+          child: Image(
+            image: image,
+            key: ValueKey(id),
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.medium,
+            errorBuilder: (_, _, _) => const AspectRatio(
+              aspectRatio: 2.4,
+              child: Center(child: Icon(Icons.broken_image_outlined, size: 64)),
+            ),
           ),
         ),
       ),
@@ -242,12 +303,19 @@ class _Photo extends StatelessWidget {
 }
 
 class _PhotoShadowPainter extends CustomPainter {
+  const _PhotoShadowPainter([this.width = sideWidth]);
+
+  static const sideWidth = 0.98;
+
+  /// Share of the picture's width.
+  final double width;
+
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset(size.width * 0.5, size.height * 0.93),
-        width: size.width * 0.98,
+        width: size.width * width,
         height: size.height * 0.1,
       ),
       Paint()
@@ -257,17 +325,25 @@ class _PhotoShadowPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_PhotoShadowPainter old) => false;
+  bool shouldRepaint(_PhotoShadowPainter old) => old.width != width;
 }
 
 /// The car on a glossy floor: car, orange floor light streak, and a faded
 /// mirror reflection underneath. While driving the wheels turn, the body
 /// moves on its springs and, at night, the road slides past in the lights.
 class CarStage extends StatefulWidget {
-  const CarStage({super.key, required this.color, required this.night});
+  const CarStage({
+    super.key,
+    required this.color,
+    required this.night,
+    this.side = CarSide.right,
+  });
 
   final Color color;
   final bool night;
+
+  /// The side of the built-in car to show.
+  final CarSide side;
 
   /// Off in screenshot tests, so every picture comes out the same.
   static bool animate = true;
@@ -362,6 +438,10 @@ class _CarStageState extends State<CarStage>
 
   bool get _moves =>
       _settings.turningWheels || _settings.bodyMovement || _nightRoad;
+
+  /// An own photo has one side, whatever the built-in car was turned to.
+  CarSide get _side =>
+      _settings.carImagePath == null ? widget.side : CarSide.right;
   bool get _nightRoad => _settings.nightRoad && widget.night;
 
   void _wake() {
@@ -440,8 +520,13 @@ class _CarStageState extends State<CarStage>
   @override
   Widget build(BuildContext context) {
     final night = widget.night;
-    final car = CarView(color: widget.color, night: night, motion: _motion);
-    final road = CarStage.animate && _nightRoad && _speed > 0.3;
+    final car = CarView(
+      color: widget.color,
+      night: night,
+      motion: _motion,
+      side: _side,
+    );
+    final road = CarStage.animate && _nightRoad && _speed > 0.3 && !_side.isEnd;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -471,7 +556,10 @@ class _CarStageState extends State<CarStage>
             if (road)
               Positioned.fill(
                 child: IgnorePointer(
-                  child: CustomPaint(painter: _NightRoadPainter(_road)),
+                  child: Transform.flip(
+                    flipX: _side == CarSide.left,
+                    child: CustomPaint(painter: _NightRoadPainter(_road)),
+                  ),
                 ),
               ),
             Positioned(

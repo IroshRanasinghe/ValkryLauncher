@@ -7,6 +7,7 @@ import '../services/car_start.dart';
 import '../services/extra_bridge.dart';
 import '../services/native_bridge.dart';
 import '../services/settings.dart';
+import '../widgets/car_turner.dart';
 import '../widgets/car_view.dart';
 import '../widgets/dash_card.dart';
 import 'apps_screen.dart';
@@ -1374,10 +1375,14 @@ class _CarPage extends StatelessWidget {
             Center(
               child: SizedBox(
                 width: 520,
-                child: CarView(
-                  color: s.carColor,
-                  night: Theme.of(context).brightness == Brightness.dark,
-                ),
+                child: s.carImagePath == null
+                    ? CarTurner(
+                        night: Theme.of(context).brightness == Brightness.dark,
+                      )
+                    : CarView(
+                        color: s.carColor,
+                        night: Theme.of(context).brightness == Brightness.dark,
+                      ),
               ),
             ),
           SettingsRow(

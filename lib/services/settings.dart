@@ -1083,6 +1083,19 @@ class AppSettings extends ChangeNotifier {
   /// A car picture is chosen.
   bool get hasCarPicture => carImagePath != null || carPhoto != null;
 
+  /// How far the driver has turned the built-in car, in degrees from its
+  /// right side (see [CarSide]).
+  int get carAngle => _prefs.getInt('carAngle') ?? 0;
+  set carAngle(int v) {
+    _prefs.setInt('carAngle', v);
+    notifyListeners();
+  }
+
+  /// The side of the built-in car to show: the chosen one, or the right side
+  /// while the paint has no picture of it.
+  CarSide get carSide => (aquaPaint(carPhoto)?.sides ?? const <CarSide>[])
+      .firstWhere((v) => v.angle == carAngle, orElse: () => CarSide.right);
+
   /// Mirror the own photo so the car faces left like the built-in ones.
   bool get carImageFlip => _prefs.getBool('carImageFlip') ?? false;
   set carImageFlip(bool v) {
