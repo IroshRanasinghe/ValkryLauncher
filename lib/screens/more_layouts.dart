@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../services/drive_tracker.dart';
+import '../services/more_bridge.dart';
 import '../services/native_bridge.dart';
 import '../services/settings.dart';
 import '../services/weather_service.dart';
@@ -10,6 +11,7 @@ import '../widgets/dash_card.dart';
 import '../widgets/home_cards.dart';
 import 'expressways_screen.dart';
 import 'home_car.dart';
+import 'settings_screen.dart';
 
 // ===========================================================================
 // Calm: one big speed number, the next turn, the car. Nothing else.
@@ -190,7 +192,7 @@ class DashboardBody extends StatelessWidget {
   }
 }
 
-/// Quick destinations; each opens a map search in the navigation app.
+/// Quick destinations: the saved Home and Work, or a map search nearby.
 class WhereToCard extends StatelessWidget {
   const WhereToCard({super.key, this.expressways = false});
 
@@ -198,8 +200,6 @@ class WhereToCard extends StatelessWidget {
   final bool expressways;
 
   static const _places = [
-    ('Home', Icons.home_rounded, 'Home'),
-    ('Work', Icons.work_rounded, 'Work'),
     ('Fuel', Icons.local_gas_station_rounded, 'petrol station'),
     ('Parking', Icons.local_parking_rounded, 'parking'),
   ];
@@ -214,6 +214,18 @@ class WhereToCard extends StatelessWidget {
           const SizedBox(height: 12),
           Row(
             children: [
+              _button(
+                context,
+                'Home',
+                Icons.home_rounded,
+                () => _goSaved(context, AppSettings.instance.homeAddress),
+              ),
+              _button(
+                context,
+                'Work',
+                Icons.work_rounded,
+                () => _goSaved(context, AppSettings.instance.workAddress),
+              ),
               for (final (label, icon, query) in _places)
                 _button(context, label, icon, () => _go(query)),
               if (expressways)
@@ -269,6 +281,31 @@ class WhereToCard extends StatelessWidget {
       ),
     ),
   );
+
+  /// Navigates to a saved address, or opens its setting when there is none.
+  static Future<void> _goSaved(BuildContext context, String address) async {
+    if (address.isEmpty) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              const SettingsScreen(section: SettingsSection.driving),
+        ),
+      );
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    final nav = AppSettings.instance.dockApp('nav');
+    final ok = await More.navigate(
+      address,
+      package: nav == null || nav.startsWith('builtin:') ? null : nav,
+    );
+    if (!ok) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('No navigation app could be opened')),
+      );
+    }
+  }
 
   static Future<void> _go(String query) async {
     final opened = await NativeBridge.openUri(

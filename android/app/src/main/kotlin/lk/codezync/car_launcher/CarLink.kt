@@ -114,7 +114,9 @@ class CarLink(private val onEvent: (Map<String, Any?>) -> Unit) {
         val adapter = BluetoothAdapter.getDefaultAdapter()
             ?: throw IllegalStateException("No Bluetooth on this device")
         if (!adapter.isEnabled) throw IllegalStateException("Bluetooth is off")
-        adapter.cancelDiscovery()
+        // Only speeds up connecting. Android 12+ refuses it without the scan
+        // permission, which the launcher doesn't otherwise need.
+        try { adapter.cancelDiscovery() } catch (_: SecurityException) {}
         val device = adapter.getRemoteDevice(address)
         return try {
             device.createRfcommSocketToServiceRecord(spp).also { it.connect() }
