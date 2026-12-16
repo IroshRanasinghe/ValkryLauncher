@@ -7,6 +7,7 @@ import '../services/car_link.dart';
 import '../services/drive_tracker.dart';
 import '../services/extra_bridge.dart';
 import '../services/trip_log.dart';
+import '../services/units.dart';
 import '../widgets/dash_card.dart';
 
 /// Trip computer: compass, altitude, G-force meter and trip statistics.
@@ -167,22 +168,14 @@ class _TripComputerScreenState extends State<TripComputerScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                             children: [
-                              _stat(
-                                t,
-                                'Trip',
-                                '${d.tripKm.toStringAsFixed(1)} km',
-                              ),
+                              _stat(t, 'Trip', Units.distance(d.tripKm)),
                               _stat(t, 'Drive time', _time(d.driveTime)),
                               _stat(
                                 t,
                                 'Average speed',
-                                '${d.avgSpeedKmh.round()} km/h',
+                                Units.speed(d.avgSpeedKmh),
                               ),
-                              _stat(
-                                t,
-                                'Top speed',
-                                '${d.maxSpeedKmh.round()} km/h',
-                              ),
+                              _stat(t, 'Top speed', Units.speed(d.maxSpeedKmh)),
                               if (TripLog.instance.current case final c?)
                                 _stat(
                                   t,
@@ -193,7 +186,7 @@ class _TripComputerScreenState extends State<TripComputerScreen> {
                                 _stat(
                                   t,
                                   'Fuel economy',
-                                  '${CarLink.instance.tripKmL!.toStringAsFixed(1)} km/L',
+                                  Units.economy(CarLink.instance.tripKmL!),
                                 ),
                             ],
                           ),

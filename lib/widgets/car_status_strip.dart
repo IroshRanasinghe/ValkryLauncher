@@ -7,6 +7,7 @@ import '../services/car_link.dart';
 import '../services/drive_notices.dart';
 import '../services/fuel_range.dart';
 import '../services/settings.dart';
+import '../services/units.dart';
 import 'dash_card.dart';
 
 /// Small chips over the car: coolant, battery, fuel economy, check-engine
@@ -97,7 +98,7 @@ class CarStatusStrip extends StatelessWidget {
           chips.add(
             _Chip(
               icon: Icons.local_gas_station_rounded,
-              text: '${v.toStringAsFixed(1)} km/L',
+              text: Units.economy(v),
               onTap: carData,
             ),
           );
@@ -119,8 +120,8 @@ class CarStatusStrip extends StatelessWidget {
             _Chip(
               icon: Icons.local_gas_station_outlined,
               text: FuelRange.low
-                  ? 'Low fuel · ${range.round()} km'
-                  : '${range.round()} km left',
+                  ? 'Low fuel · ${Units.distance(range, digits: 0)}'
+                  : '${Units.distance(range, digits: 0)} left',
               color: FuelRange.low ? Colors.orange : null,
               onTap: FuelRange.low
                   ? DriveNotices.instance.showLowFuel

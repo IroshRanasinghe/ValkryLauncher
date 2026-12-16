@@ -133,10 +133,46 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
                         artist = it["artist"] as? String ?: "",
                         uri = it["uri"] as String,
                         stream = it["stream"] == true,
+                        key = it["key"] as? String,
                     )
                 }
                 MusicService.play(activity, queue, call.argument<Int>("index") ?: 0)
                 result.success(true)
+            }
+            "playCounts" -> result.success(PlayCounts.all(activity))
+            "clearPlayCounts" -> {
+                PlayCounts.clear(activity)
+                result.success(true)
+            }
+            "hasSoundPermission" -> result.success(granted(Manifest.permission.RECORD_AUDIO))
+            "soundPermission" -> requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO)) {
+                result.success(granted(Manifest.permission.RECORD_AUDIO))
+            }
+
+            // Problem reports
+            "problems" -> io.execute {
+                val list = ProblemLog.read(activity)
+                main.post { result.success(list) }
+            }
+            "logProblem" -> {
+                ProblemLog.add(activity, call.argument<String>("kind") ?: "App", call.argument<String>("text") ?: "")
+                result.success(true)
+            }
+            "clearProblems" -> {
+                ProblemLog.clear(activity)
+                result.success(true)
+            }
+            "deviceInfo" -> {
+                val info = activity.packageManager.getPackageInfo(activity.packageName, 0)
+                val dm = activity.resources.displayMetrics
+                result.success(
+                    mapOf(
+                        "app" to "${info.versionName} (${if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode})",
+                        "android" to "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                        "device" to "${Build.MANUFACTURER} ${Build.MODEL}",
+                        "screen" to "${dm.widthPixels}x${dm.heightPixels} @${dm.densityDpi}dpi",
+                    )
+                )
             }
             "resumePlayer" -> result.success(MusicService.resumeLast(activity))
             "stopPlayer" -> {
@@ -162,6 +198,7 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
                     call.argument<Int>("limit") ?: 0,
                     call.argument<Int>("color") ?: 0xFFFF7A1A.toInt(),
                     call.argument<Int>("size") ?: 96,
+                    call.argument<Boolean>("miles") ?: false,
                 )
                 result.success(true)
             }
@@ -237,7 +274,7 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
             "saveDocument" -> {
                 val i = Intent(Intent.ACTION_CREATE_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("application/json")
+                    .setType(call.argument<String>("type") ?: "application/json")
                     .putExtra(Intent.EXTRA_TITLE, call.argument<String>("name"))
                 val text = call.argument<String>("text") ?: ""
                 startForResult(i) { code, data ->

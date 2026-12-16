@@ -10,13 +10,12 @@ import '../services/drive_tracker.dart';
 import '../services/native_bridge.dart';
 import '../services/settings.dart';
 import '../services/weather_service.dart';
+import '../services/units.dart';
 import 'dash_card.dart';
 
 // ---------------------------------------------------------------------------
 // Speed gauge
 // ---------------------------------------------------------------------------
-
-const _gaugeMax = 180.0;
 
 class SpeedCard extends StatelessWidget {
   const SpeedCard({super.key});
@@ -72,8 +71,8 @@ class SpeedCard extends StatelessWidget {
                   curve: Curves.easeOutCubic,
                   builder: (context, speed, _) => CustomPaint(
                     painter: GaugePainter(
-                      speed: speed,
-                      limit: limit.toDouble(),
+                      speed: Units.show(speed),
+                      limit: Units.show(limit),
                       over: over,
                       dark: Theme.of(context).brightness == Brightness.dark,
                       arcColor: speedArcColor(drive),
@@ -87,7 +86,7 @@ class SpeedCard extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                speed.round().toString(),
+                                Units.speedNumber(speed),
                                 style: t.displayLarge?.copyWith(
                                   fontWeight: FontWeight.w800,
                                   color: over ? alertRed : null,
@@ -98,7 +97,7 @@ class SpeedCard extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                'KM/H',
+                                Units.speedUnit.toUpperCase(),
                                 style: t.labelLarge?.copyWith(
                                   letterSpacing: 2,
                                   color: Theme.of(
@@ -116,7 +115,7 @@ class SpeedCard extends StatelessWidget {
               ),
               Row(
                 children: [
-                  _Stat('Trip', '${drive.tripKm.toStringAsFixed(1)} km'),
+                  _Stat('Trip', Units.distance(drive.tripKm)),
                   _Stat('Drive', driveText),
                   _Stat('Heading', drive.headingLabel),
                 ],
@@ -161,7 +160,7 @@ class _Stat extends StatelessWidget {
   }
 }
 
-/// 240° arc dial, 0–180 km/h, with ticks, labels and a glowing value arc.
+/// 240° arc dial, 0–180 km/h or 0–120 mph, with ticks, labels and a glowing value arc.
 class GaugePainter extends CustomPainter {
   GaugePainter({
     required this.speed,
@@ -185,6 +184,8 @@ class GaugePainter extends CustomPainter {
   final double limit;
   final bool over;
   final bool dark;
+
+  final double _gaugeMax = Units.dialMax(180);
 
   static const _start = math.pi * 150 / 180; // 7 o'clock
   static const _sweep = math.pi * 240 / 180;
@@ -232,7 +233,7 @@ class GaugePainter extends CustomPainter {
           ..strokeCap = StrokeCap.round
           ..color = fg.withValues(alpha: major ? 0.45 : 0.22),
       );
-      if (major && v % 40 == 0) {
+      if (major && v % (_gaugeMax > 120 ? 40 : 20) == 0) {
         final tp = TextPainter(
           text: TextSpan(text: '$v', style: labelStyle),
           textDirection: TextDirection.ltr,
@@ -329,6 +330,7 @@ class GaugePainter extends CustomPainter {
       old.speed != speed ||
       old.limit != limit ||
       old.over != over ||
+      old._gaugeMax != _gaugeMax ||
       old.dark != dark ||
       old.segmented != segmented ||
       old.arcColor != arcColor;
@@ -350,6 +352,7 @@ Color speedArcColor(DriveTracker d) {
 class LimitSign extends StatelessWidget {
   const LimitSign({super.key, required this.limit, required this.active});
 
+  /// In km/h.
   final int limit;
   final bool active;
 
@@ -365,7 +368,7 @@ class LimitSign extends StatelessWidget {
       border: Border.all(color: alertRed, width: 4),
     ),
     child: Text(
-      '$limit',
+      Units.speedNumber(limit),
       style: TextStyle(
         fontWeight: FontWeight.w800,
         fontSize: 14,

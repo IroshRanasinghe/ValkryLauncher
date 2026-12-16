@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../services/extra_bridge.dart';
 import '../services/native_bridge.dart';
+import '../widgets/sound_bars.dart';
 import '../widgets/dash_card.dart';
 import '../widgets/home_cards.dart';
 import 'equalizer_panel.dart';
+import 'music_tab.dart';
 import 'radio_tab.dart';
 
 enum MediaTab {
@@ -88,7 +89,7 @@ class _MediaScreenState extends State<MediaScreen> {
               const SizedBox(height: 14),
               Expanded(
                 child: switch (_tab) {
-                  MediaTab.music => const _MusicTab(),
+                  MediaTab.music => const MusicTab(),
                   MediaTab.radio => const RadioTab(),
                   MediaTab.eq => const SingleChildScrollView(
                     child: EqualizerPanel(),
@@ -121,7 +122,7 @@ class _NowPlayingBar extends StatelessWidget {
         padding: 12,
         child: Row(
           children: [
-            Icon(Icons.graphic_eq_rounded, color: accent, size: 30),
+            const SoundBars.small(),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -164,205 +165,4 @@ class _NowPlayingBar extends StatelessWidget {
       );
     },
   );
-}
-
-class _MusicTab extends StatefulWidget {
-  const _MusicTab();
-
-  @override
-  State<_MusicTab> createState() => _MusicTabState();
-}
-
-class _MusicTabState extends State<_MusicTab> {
-  List<Track>? _tracks;
-  bool _permission = true;
-  String _query = '';
-  String? _folder; // null = all songs
-
-  @override
-  void initState() {
-    super.initState();
-    _load(ask: false);
-  }
-
-  Future<void> _load({required bool ask}) async {
-    final ok = ask
-        ? await Extra.musicPermission()
-        : await Extra.hasMusicPermission();
-    if (!ok) {
-      if (mounted) setState(() => _permission = false);
-      return;
-    }
-    final t = await Extra.musicLibrary();
-    if (mounted) {
-      setState(() {
-        _permission = true;
-        _tracks = t;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    if (!_permission) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.folder_open_rounded, size: 64, color: accent),
-            const SizedBox(height: 12),
-            Text(
-              'Play music from USB, SD card or storage',
-              style: t.titleLarge,
-            ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              icon: const Icon(Icons.lock_open_rounded),
-              label: const Text('Allow access to music files'),
-              onPressed: () => _load(ask: true),
-            ),
-          ],
-        ),
-      );
-    }
-    final tracks = _tracks;
-    if (tracks == null) return const Center(child: CircularProgressIndicator());
-    if (tracks.isEmpty) {
-      return Center(
-        child: Text(
-          'No music files found.\nPlug in a USB drive or SD card with songs.',
-          textAlign: TextAlign.center,
-          style: t.titleLarge?.copyWith(color: muted),
-        ),
-      );
-    }
-    final folders = <String, int>{};
-    for (final tr in tracks) {
-      folders[tr.folder] = (folders[tr.folder] ?? 0) + 1;
-    }
-    final q = _query.toLowerCase();
-    final shown = tracks.where((tr) {
-      if (_folder != null && tr.folder != _folder) return false;
-      if (q.isEmpty) return true;
-      return tr.title.toLowerCase().contains(q) ||
-          tr.artist.toLowerCase().contains(q) ||
-          tr.album.toLowerCase().contains(q);
-    }).toList();
-
-    void play(List<Track> list, int i) => Extra.playQueue([
-      for (final x in list) PlayItem(x.title, x.artist, x.uri),
-    ], i);
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 260,
-          child: DashCard(
-            padding: 8,
-            child: ListView(
-              children: [
-                _folderTile(
-                  'All songs',
-                  tracks.length,
-                  _folder == null,
-                  () => setState(() => _folder = null),
-                ),
-                for (final e in folders.entries)
-                  _folderTile(
-                    e.key.isEmpty ? 'Other' : e.key,
-                    e.value,
-                    _folder == e.key,
-                    () => setState(() => _folder = e.key),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      style: const TextStyle(fontSize: 18),
-                      decoration: InputDecoration(
-                        hintText: 'Search songs, artists, albums',
-                        prefixIcon: const Icon(Icons.search_rounded),
-                        filled: true,
-                        isDense: true,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(30),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                      onChanged: (v) => setState(() => _query = v),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  FilledButton.icon(
-                    icon: const Icon(Icons.shuffle_rounded),
-                    label: const Text('Shuffle'),
-                    onPressed: shown.isEmpty
-                        ? null
-                        : () => play([...shown]..shuffle(), 0),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Expanded(
-                child: ListView.builder(
-                  itemCount: shown.length,
-                  itemBuilder: (context, i) {
-                    final tr = shown[i];
-                    return ListTile(
-                      leading: Icon(
-                        tr.removable
-                            ? Icons.usb_rounded
-                            : Icons.music_note_rounded,
-                        color: accent,
-                      ),
-                      title: Text(
-                        tr.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        [
-                          tr.artist,
-                          tr.album,
-                        ].where((s) => s.isNotEmpty).join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: Text(_fmt(tr.duration)),
-                      onTap: () => play(shown, i),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _folderTile(String name, int n, bool selected, VoidCallback onTap) =>
-      ListTile(
-        selected: selected,
-        selectedTileColor: accent.withValues(alpha: 0.18),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        leading: Icon(selected ? Icons.folder_rounded : Icons.folder_outlined),
-        title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        trailing: Text('$n'),
-        onTap: onTap,
-      );
-
-  static String _fmt(Duration d) =>
-      '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 }

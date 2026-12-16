@@ -12,6 +12,8 @@ import 'services/floating_speed.dart';
 import 'services/speed_volume.dart';
 import 'services/car_link.dart';
 import 'services/car_start.dart';
+import 'services/child_lock.dart';
+import 'services/problem_log.dart';
 import 'services/app_update.dart';
 import 'services/drive_notices.dart';
 import 'services/phone_link.dart';
@@ -23,10 +25,13 @@ import 'services/weather_service.dart';
 import 'services/wheel_bridge.dart';
 import 'widgets/message_popup.dart';
 import 'widgets/call_banner.dart';
+import 'widgets/child_lock_overlay.dart';
 import 'widgets/dash_card.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  ProblemLog.start();
+  ChildLock.instance.start();
   await AppSettings.load();
   builtinApps['builtin:music'] = (
     'Music player',
@@ -106,10 +111,12 @@ class CarLauncherApp extends StatelessWidget {
           theme: _theme(Brightness.light),
           darkTheme: _theme(Brightness.dark),
           home: HomeScreen(night: night),
-          // Incoming calls show over every launcher screen.
+          // Incoming calls show over every launcher screen, and can be
+          // answered while the child lock is on.
           builder: (context, child) => Stack(
             children: [
               ?child,
+              const Positioned.fill(child: ChildLockOverlay()),
               const Positioned(
                 top: 0,
                 left: 0,

@@ -109,6 +109,7 @@ enum GestureAction {
   voice('Voice command'),
   phone('Phone'),
   camera('Reverse camera'),
+  childLock('Child lock'),
   nextLayout('Next layout'),
   prevLayout('Previous layout');
 
@@ -411,6 +412,42 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// See [Playlists].
+  String get playlistsJson => _prefs.getString('playlists') ?? '[]';
+  set playlistsJson(String v) {
+    _prefs.setString('playlists', v);
+    notifyListeners();
+  }
+
+  /// Four digits asked for to switch the child lock off; empty = hold only.
+  String get childPin => _prefs.getString('childPin') ?? '';
+  set childPin(String v) {
+    _prefs.setString('childPin', v);
+    notifyListeners();
+  }
+
+  /// The OBD adapter is a Wi-Fi hotspot rather than Bluetooth.
+  bool get obdWifi => _prefs.getBool('obdWifi') ?? false;
+  set obdWifi(bool v) {
+    _prefs.setBool('obdWifi', v);
+    notifyListeners();
+  }
+
+  /// Where a Wi-Fi adapter listens; nearly all of them use this one.
+  static const defaultObdHost = '192.168.0.10:35000';
+  String get obdHost => _prefs.getString('obdHost') ?? defaultObdHost;
+  set obdHost(String v) {
+    _prefs.setString('obdHost', v);
+    notifyListeners();
+  }
+
+  /// Speeds and distances in mph and miles instead of km/h and km.
+  bool get miles => _prefs.getBool('miles') ?? false;
+  set miles(bool v) {
+    _prefs.setBool('miles', v);
+    notifyListeners();
+  }
+
   // ---- Car link ----
 
   CarLinkSource get carLinkSource => CarLinkSource.values.firstWhere(
@@ -571,7 +608,12 @@ class AppSettings extends ChangeNotifier {
     final out = <String, Object?>{'_app': 'car_launcher', '_version': 1};
     for (final k in _prefs.getKeys()) {
       // Device-only.
-      if (const {'wallpaperPath', 'widgetIds', 'fuelQrPath'}.contains(k)) {
+      if (const {
+        'wallpaperPath',
+        'widgetIds',
+        'fuelQrPath',
+        'childPin',
+      }.contains(k)) {
         continue;
       }
       out[k] = _prefs.get(k);

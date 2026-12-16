@@ -8,6 +8,7 @@ import 'native_bridge.dart';
 import 'radio_service.dart';
 import 'settings.dart';
 import 'trip_log.dart';
+import 'units.dart';
 
 /// What a spoken sentence asks for.
 sealed class VoiceCommand {
@@ -304,7 +305,9 @@ class Voice {
             : 'No GPS position yet';
       case SayLimit():
         final l = DriveTracker.instance.activeLimit;
-        return l <= 0 ? 'No speed limit known here' : 'The limit is $l km/h';
+        return l <= 0
+            ? 'No speed limit known here'
+            : 'The limit is ${Units.speed(l)}';
     }
   }
 

@@ -4,9 +4,11 @@ import 'camera_settings_page.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../services/car_start.dart';
+import '../services/child_lock.dart';
 import '../services/extra_bridge.dart';
 import '../services/native_bridge.dart';
 import '../services/settings.dart';
+import '../services/units.dart';
 import '../widgets/car_turner.dart';
 import '../widgets/car_view.dart';
 import '../widgets/dash_card.dart';
@@ -15,6 +17,7 @@ import 'car_link_page.dart';
 import 'equalizer_panel.dart';
 import 'gps_status_screen.dart';
 import 'phone_link_page.dart';
+import 'problem_report_screen.dart';
 import 'service_page.dart';
 import 'settings_sheet.dart';
 import 'setup_screen.dart';
@@ -753,7 +756,7 @@ class _LookPage extends StatelessWidget {
           SettingsSwitch(
             title: 'Car data on the home screen',
             subtitle:
-                'Coolant, battery and km/L chips over the car. Warnings such '
+                'Coolant, battery and fuel economy chips over the car. Warnings such '
                 'as check engine or service due always show.',
             value: s.homeCarData,
             onChanged: (v) => s.homeCarData = v,
@@ -942,6 +945,16 @@ class _DrivingPage extends StatelessWidget {
     return Column(
       children: [
         SettingsGroup('Speed', [
+          SettingsRow(
+            title: 'Units',
+            subtitle: 'Used on every screen, the speed alert and the bubble',
+            child: SettingsPills<bool>(
+              values: const [false, true],
+              selected: s.miles,
+              label: (v) => v ? 'mph and miles' : 'km/h and km',
+              onSelect: (v) => s.miles = v,
+            ),
+          ),
           SettingsLink(
             Icons.satellite_alt_rounded,
             'GPS status',
@@ -962,9 +975,13 @@ class _DrivingPage extends StatelessWidget {
             subtitle:
                 'The chime plays once when you pass the limit plus this margin',
             child: SettingsPills<int>(
-              values: const [0, 3, 5, 10, 15],
+              values: Units.choices(
+                const [0, 3, 5, 10, 15],
+                const [0, 2, 3, 5, 10],
+                s.limitMargin,
+              ),
               selected: s.limitMargin,
-              label: (v) => v == 0 ? 'Right at the limit' : '$v km/h',
+              label: (v) => v == 0 ? 'Right at the limit' : Units.speed(v),
               onSelect: (v) => s.limitMargin = v,
             ),
           ),
@@ -973,9 +990,13 @@ class _DrivingPage extends StatelessWidget {
             subtitle:
                 'Your own limit, used where the road\'s limit isn\'t known',
             child: SettingsPills<int>(
-              values: const [0, 50, 60, 70, 80, 90, 100, 110, 120],
+              values: Units.choices(
+                const [0, 50, 60, 70, 80, 90, 100, 110, 120],
+                const [0, 20, 30, 40, 50, 60, 70, 80],
+                s.speedLimit,
+              ),
               selected: s.speedLimit,
-              label: (v) => v == 0 ? 'Off' : '$v',
+              label: (v) => v == 0 ? 'Off' : Units.speed(v),
               onSelect: (v) => s.speedLimit = v,
             ),
           ),
@@ -1036,9 +1057,13 @@ class _DrivingPage extends StatelessWidget {
                 'find the nearest fuel station. Uses the OBD fuel gauge, or '
                 'your fill-ups when there\'s no adapter.',
             child: SettingsPills<int>(
-              values: const [0, 30, 50, 80, 100],
+              values: Units.choices(
+                const [0, 30, 50, 80, 100],
+                const [0, 20, 30, 50, 60],
+                s.lowFuelKm,
+              ),
               selected: s.lowFuelKm,
-              label: (v) => v == 0 ? 'Off' : '$v km',
+              label: (v) => v == 0 ? 'Off' : Units.distance(v, digits: 0),
               onSelect: (v) => s.lowFuelKm = v,
             ),
           ),
@@ -1545,6 +1570,58 @@ class _AppPage extends StatelessWidget {
             },
           ),
         ]),
+        SettingsGroup('Child lock', [
+          SettingsLink(
+            Icons.lock_rounded,
+            'Lock the screen now',
+            'The launcher ignores touches until you hold the padlock for 2 '
+                'seconds. Also in quick settings and swipe gestures. Other '
+                'apps are not locked.',
+            () {
+              Navigator.popUntil(context, (r) => r.isFirst);
+              ChildLock.instance.lock();
+            },
+          ),
+          SettingsSwitch(
+            title: 'Ask for a PIN to unlock',
+            subtitle: 'Forgot it? Restarting the unit also unlocks.',
+            value: AppSettings.instance.childPin.isNotEmpty,
+            onChanged: (v) async {
+              if (!v) {
+                AppSettings.instance.childPin = '';
+                return;
+              }
+              final pin = await _askText(
+                context,
+                'Choose a 4-digit PIN',
+                '',
+                '4 digits',
+                number: true,
+              );
+              if (pin == null) return;
+              if (RegExp(r'^\d{4}$').hasMatch(pin)) {
+                AppSettings.instance.childPin = pin;
+              } else if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('The PIN must be 4 digits')),
+                );
+              }
+            },
+          ),
+        ]),
+        SettingsGroup('Help', [
+          SettingsLink(
+            Icons.bug_report_outlined,
+            'Report a problem',
+            'Crashes and errors noted on this unit, ready to send',
+            () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => const ProblemReportScreen(),
+              ),
+            ),
+          ),
+        ]),
         SettingsGroup('Screen', [
           SettingsSwitch(
             title: 'Full screen',
@@ -1640,7 +1717,7 @@ void _previewMotion(BuildContext context) {
                         ? 'Cruising · riding with the road'
                         : 'Stopped';
                     return Text(
-                      '${(v * 3.6).round()} km/h · $what',
+                      '${Units.speed(v * 3.6)} · $what',
                       style: Theme.of(context).textTheme.titleLarge,
                     );
                   },

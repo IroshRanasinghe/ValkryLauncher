@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../services/extra_bridge.dart';
 import '../services/settings.dart';
+import '../services/units.dart';
 import '../widgets/dash_card.dart';
+import '../widgets/sound_bars.dart';
 
 /// Equaliser bands, presets, bass boost, loudness and speed volume.
 class EqualizerPanel extends StatefulWidget {
@@ -61,6 +63,8 @@ class _EqualizerPanelState extends State<EqualizerPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const DashCard(padding: 20, child: SoundBars()),
+        const SizedBox(height: 16),
         DashCard(
           padding: 20,
           child: info == null
@@ -89,8 +93,8 @@ class _EqualizerPanelState extends State<EqualizerPanel> {
                   style: t.titleLarge?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 Text(
-                  'Turns the music up a step at a time above 40 km/h to beat '
-                  'road and wind noise, and back down as you slow.',
+                  'Turns the music up a step at a time above ${Units.speed(40)} to '
+                  'beat road and wind noise, and back down as you slow.',
                   style: t.bodyMedium,
                 ),
                 const SizedBox(height: 12),

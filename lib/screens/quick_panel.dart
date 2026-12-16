@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'camera_screen.dart';
 
+import '../services/child_lock.dart';
 import '../services/extra_bridge.dart';
 import '../services/more_bridge.dart';
 import '../services/phone_link.dart';
@@ -11,6 +12,7 @@ import '../services/voice.dart';
 import '../widgets/dash_card.dart';
 import '../widgets/place_search.dart';
 import 'fuel_qr_screen.dart';
+import 'nearby_screen.dart';
 import 'phone_screen.dart';
 import 'settings_screen.dart';
 import 'trips_screen.dart';
@@ -118,232 +120,251 @@ class _QuickPanelState extends State<QuickPanel> with WidgetsBindingObserver {
             constraints: const BoxConstraints(maxWidth: 1100),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(24, 20, 24, 14),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _Toggle(
-                          icon: Icons.wifi_rounded,
-                          label: 'Wi-Fi',
-                          on: _b('wifi'),
-                          onTap: () => _after('wifi', More.toggleWifi()),
-                        ),
-                      ),
-                      Expanded(
-                        child: _Toggle(
-                          icon: Icons.bluetooth_rounded,
-                          label: 'Bluetooth',
-                          on: _b('bluetooth'),
-                          onTap: () =>
-                              _after('bluetooth', More.toggleBluetooth()),
-                        ),
-                      ),
-                      Expanded(
-                        child: _Toggle(
-                          icon: Icons.wifi_tethering_rounded,
-                          label: 'Hotspot',
-                          on: false,
-                          onTap: More.openHotspot,
-                        ),
-                      ),
-                      Expanded(
-                        child: _Toggle(
-                          icon: Icons.signal_cellular_alt_rounded,
-                          label: 'Internet',
-                          on: false,
-                          onTap: More.openInternet,
-                        ),
-                      ),
-                      Expanded(
-                        child: _Toggle(
-                          icon: Icons.do_not_disturb_on_rounded,
-                          label: 'Do not disturb',
-                          on: _b('dnd'),
-                          onTap: () => _after('dnd', More.setDnd(!_b('dnd'))),
-                        ),
-                      ),
-                      Expanded(
-                        child: ListenableBuilder(
-                          listenable: s,
-                          builder: (_, _) => _Toggle(
-                            icon: switch (s.theme) {
-                              ThemeChoice.auto => Icons.brightness_auto_rounded,
-                              ThemeChoice.day => Icons.light_mode_rounded,
-                              ThemeChoice.night => Icons.dark_mode_rounded,
-                              ThemeChoice.followCar =>
-                                Icons.directions_car_rounded,
-                            },
-                            label: switch (s.theme) {
-                              ThemeChoice.auto => 'Auto theme',
-                              ThemeChoice.day => 'Day',
-                              ThemeChoice.night => 'Night',
-                              ThemeChoice.followCar => 'Follow car',
-                            },
-                            on: s.theme != ThemeChoice.auto,
-                            onTap: () => s.theme =
-                                ThemeChoice.values[(s.theme.index + 1) %
-                                    ThemeChoice.values.length],
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _Toggle(
+                            icon: Icons.wifi_rounded,
+                            label: 'Wi-Fi',
+                            on: _b('wifi'),
+                            onTap: () => _after('wifi', More.toggleWifi()),
                           ),
                         ),
-                      ),
-                      Expanded(
-                        child: ListenableBuilder(
-                          listenable: s,
-                          builder: (_, _) => _Toggle(
-                            icon: Icons.speed_rounded,
-                            label: 'Speed bubble',
-                            on: s.floatingSpeed,
-                            onTap: () => s.floatingSpeed = !s.floatingSpeed,
+                        Expanded(
+                          child: _Toggle(
+                            icon: Icons.bluetooth_rounded,
+                            label: 'Bluetooth',
+                            on: _b('bluetooth'),
+                            onTap: () =>
+                                _after('bluetooth', More.toggleBluetooth()),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  _SliderRow(
-                    icon: vol == 0
-                        ? Icons.volume_off_rounded
-                        : Icons.volume_up_rounded,
-                    label: 'Volume',
-                    value: vol.clamp(0, maxVol),
-                    max: maxVol,
-                    onChanged: (v) {
-                      setState(() => _volume = v);
-                      Extra.setVolume(v.round());
-                    },
-                  ),
-                  const SizedBox(height: 6),
-                  if (_q['canWrite'] == false)
-                    ListTile(
-                      leading: Icon(
-                        Icons.brightness_6_rounded,
-                        color: accent,
-                        size: 30,
-                      ),
-                      title: Text('Brightness', style: t.titleMedium),
-                      trailing: TextButton(
-                        onPressed: Extra.openWriteSettings,
-                        child: const Text('Allow changing brightness'),
-                      ),
-                    )
-                  else
+                        Expanded(
+                          child: _Toggle(
+                            icon: Icons.wifi_tethering_rounded,
+                            label: 'Hotspot',
+                            on: false,
+                            onTap: More.openHotspot,
+                          ),
+                        ),
+                        Expanded(
+                          child: _Toggle(
+                            icon: Icons.signal_cellular_alt_rounded,
+                            label: 'Internet',
+                            on: false,
+                            onTap: More.openInternet,
+                          ),
+                        ),
+                        Expanded(
+                          child: _Toggle(
+                            icon: Icons.do_not_disturb_on_rounded,
+                            label: 'Do not disturb',
+                            on: _b('dnd'),
+                            onTap: () => _after('dnd', More.setDnd(!_b('dnd'))),
+                          ),
+                        ),
+                        Expanded(
+                          child: ListenableBuilder(
+                            listenable: s,
+                            builder: (_, _) => _Toggle(
+                              icon: switch (s.theme) {
+                                ThemeChoice.auto =>
+                                  Icons.brightness_auto_rounded,
+                                ThemeChoice.day => Icons.light_mode_rounded,
+                                ThemeChoice.night => Icons.dark_mode_rounded,
+                                ThemeChoice.followCar =>
+                                  Icons.directions_car_rounded,
+                              },
+                              label: switch (s.theme) {
+                                ThemeChoice.auto => 'Auto theme',
+                                ThemeChoice.day => 'Day',
+                                ThemeChoice.night => 'Night',
+                                ThemeChoice.followCar => 'Follow car',
+                              },
+                              on: s.theme != ThemeChoice.auto,
+                              onTap: () => s.theme =
+                                  ThemeChoice.values[(s.theme.index + 1) %
+                                      ThemeChoice.values.length],
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: ListenableBuilder(
+                            listenable: s,
+                            builder: (_, _) => _Toggle(
+                              icon: Icons.speed_rounded,
+                              label: 'Speed bubble',
+                              on: s.floatingSpeed,
+                              onTap: () => s.floatingSpeed = !s.floatingSpeed,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
                     _SliderRow(
-                      icon: Icons.brightness_6_rounded,
-                      label: 'Brightness',
-                      value: bright.clamp(5, 255),
-                      min: 5,
-                      max: 255,
+                      icon: vol == 0
+                          ? Icons.volume_off_rounded
+                          : Icons.volume_up_rounded,
+                      label: 'Volume',
+                      value: vol.clamp(0, maxVol),
+                      max: maxVol,
                       onChanged: (v) {
-                        setState(() => _bright = v);
-                        Extra.setBrightness(v.round());
+                        setState(() => _volume = v);
+                        Extra.setVolume(v.round());
                       },
                     ),
-                  const Divider(height: 28),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      _Shortcut(Icons.home_rounded, 'Go home', () {
-                        if (s.homeAddress.isEmpty) {
-                          _open(
-                            const SettingsScreen(
-                              section: SettingsSection.driving,
-                            ),
-                          );
-                        } else {
-                          Navigator.pop(context);
-                          More.navigate(s.homeAddress, package: navPkg);
-                        }
-                      }),
-                      _Shortcut(Icons.work_rounded, 'Go to work', () {
-                        if (s.workAddress.isEmpty) {
-                          _open(
-                            const SettingsScreen(
-                              section: SettingsSection.driving,
-                            ),
-                          );
-                        } else {
-                          Navigator.pop(context);
-                          More.navigate(s.workAddress, package: navPkg);
-                        }
-                      }),
-                      _Shortcut(Icons.search_rounded, 'Find a place', () {
-                        final ctx = Navigator.of(context).context;
-                        Navigator.pop(context);
-                        searchPlace(ctx);
-                      }),
-                      _Shortcut(Icons.local_parking_rounded, 'Parked car', () {
-                        if (parked == null) {
-                          _open(const TripsScreen(tab: TripsTab.parked));
-                        } else {
-                          Navigator.pop(context);
-                          More.showPlace(
-                            parked.lat,
-                            parked.lng,
-                            label: 'Parked car',
-                            package: navPkg,
-                          );
-                        }
-                      }),
-                      _Shortcut(
-                        Icons.videocam_rounded,
-                        'Reverse camera',
-                        () => _open(const CameraScreen()),
-                      ),
-                      _Shortcut(Icons.mic_rounded, 'Voice', () {
-                        final ctx = Navigator.of(context).context;
-                        Navigator.pop(context);
-                        Voice.listen(ctx);
-                      }),
-                      _Shortcut(
-                        Icons.phone_iphone_rounded,
-                        'CarPlay / Android Auto',
-                        () async {
-                          Navigator.pop(context);
-                          if (!await PhoneLink.open() && context.mounted) {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                builder: (_) => const SettingsScreen(
-                                  section: SettingsSection.phoneLink,
-                                ),
-                              ),
-                            );
-                          }
+                    const SizedBox(height: 6),
+                    if (_q['canWrite'] == false)
+                      ListTile(
+                        leading: Icon(
+                          Icons.brightness_6_rounded,
+                          color: accent,
+                          size: 30,
+                        ),
+                        title: Text('Brightness', style: t.titleMedium),
+                        trailing: TextButton(
+                          onPressed: Extra.openWriteSettings,
+                          child: const Text('Allow changing brightness'),
+                        ),
+                      )
+                    else
+                      _SliderRow(
+                        icon: Icons.brightness_6_rounded,
+                        label: 'Brightness',
+                        value: bright.clamp(5, 255),
+                        min: 5,
+                        max: 255,
+                        onChanged: (v) {
+                          setState(() => _bright = v);
+                          Extra.setBrightness(v.round());
                         },
                       ),
-                      _Shortcut(
-                        Icons.phone_rounded,
-                        'Phone',
-                        () => _open(const PhoneScreen()),
+                    const Divider(height: 28),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        _Shortcut(Icons.home_rounded, 'Go home', () {
+                          if (s.homeAddress.isEmpty) {
+                            _open(
+                              const SettingsScreen(
+                                section: SettingsSection.driving,
+                              ),
+                            );
+                          } else {
+                            Navigator.pop(context);
+                            More.navigate(s.homeAddress, package: navPkg);
+                          }
+                        }),
+                        _Shortcut(Icons.work_rounded, 'Go to work', () {
+                          if (s.workAddress.isEmpty) {
+                            _open(
+                              const SettingsScreen(
+                                section: SettingsSection.driving,
+                              ),
+                            );
+                          } else {
+                            Navigator.pop(context);
+                            More.navigate(s.workAddress, package: navPkg);
+                          }
+                        }),
+                        _Shortcut(Icons.search_rounded, 'Find a place', () {
+                          final ctx = Navigator.of(context).context;
+                          Navigator.pop(context);
+                          searchPlace(ctx);
+                        }),
+                        _Shortcut(
+                          Icons.near_me_rounded,
+                          'Nearby',
+                          () => _open(const NearbyScreen()),
+                        ),
+                        _Shortcut(
+                          Icons.local_parking_rounded,
+                          'Parked car',
+                          () {
+                            if (parked == null) {
+                              _open(const TripsScreen(tab: TripsTab.parked));
+                            } else {
+                              Navigator.pop(context);
+                              More.showPlace(
+                                parked.lat,
+                                parked.lng,
+                                label: 'Parked car',
+                                package: navPkg,
+                              );
+                            }
+                          },
+                        ),
+                        _Shortcut(
+                          Icons.videocam_rounded,
+                          'Reverse camera',
+                          () => _open(const CameraScreen()),
+                        ),
+                        _Shortcut(Icons.mic_rounded, 'Voice', () {
+                          final ctx = Navigator.of(context).context;
+                          Navigator.pop(context);
+                          Voice.listen(ctx);
+                        }),
+                        _Shortcut(
+                          Icons.phone_iphone_rounded,
+                          'CarPlay / Android Auto',
+                          () async {
+                            Navigator.pop(context);
+                            if (!await PhoneLink.open() && context.mounted) {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const SettingsScreen(
+                                    section: SettingsSection.phoneLink,
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                        _Shortcut(
+                          Icons.phone_rounded,
+                          'Phone',
+                          () => _open(const PhoneScreen()),
+                        ),
+                        _Shortcut(
+                          Icons.route_rounded,
+                          'Trips & fuel',
+                          () => _open(const TripsScreen()),
+                        ),
+                        _Shortcut(
+                          Icons.qr_code_2_rounded,
+                          'Fuel QR',
+                          () => _open(const FuelQrScreen()),
+                        ),
+                        _Shortcut(Icons.lock_rounded, 'Child lock', () {
+                          Navigator.pop(context);
+                          ChildLock.instance.lock();
+                        }),
+                        _Shortcut(
+                          Icons.settings_rounded,
+                          'Settings',
+                          () => _open(const SettingsScreen()),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    IconButton(
+                      tooltip: 'Close',
+                      icon: const Icon(
+                        Icons.keyboard_arrow_up_rounded,
+                        size: 34,
                       ),
-                      _Shortcut(
-                        Icons.route_rounded,
-                        'Trips & fuel',
-                        () => _open(const TripsScreen()),
-                      ),
-                      _Shortcut(
-                        Icons.qr_code_2_rounded,
-                        'Fuel QR',
-                        () => _open(const FuelQrScreen()),
-                      ),
-                      _Shortcut(
-                        Icons.settings_rounded,
-                        'Settings',
-                        () => _open(const SettingsScreen()),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  IconButton(
-                    tooltip: 'Close',
-                    icon: const Icon(Icons.keyboard_arrow_up_rounded, size: 34),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ],
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

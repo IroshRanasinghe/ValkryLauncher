@@ -6,6 +6,7 @@ import '../services/drive_tracker.dart';
 import '../services/native_bridge.dart';
 import '../services/settings.dart';
 import '../services/weather_service.dart';
+import '../services/units.dart';
 import '../widgets/dash_card.dart';
 import '../widgets/dock.dart';
 import '../widgets/home_cards.dart';
@@ -81,8 +82,8 @@ class _HaloDial extends StatelessWidget {
                 curve: Curves.easeOutCubic,
                 builder: (context, speed, _) => CustomPaint(
                   painter: GaugePainter(
-                    speed: speed,
-                    limit: limit.toDouble(),
+                    speed: Units.show(speed),
+                    limit: Units.show(limit),
                     over: over,
                     dark: night,
                     strokeFactor: 0.055,
@@ -97,7 +98,7 @@ class _HaloDial extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              speed.round().toString(),
+                              Units.speedNumber(speed),
                               style: t.displayLarge?.copyWith(
                                 fontSize: 96,
                                 fontWeight: FontWeight.w800,
@@ -109,7 +110,7 @@ class _HaloDial extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              'KM/H',
+                              Units.speedUnit.toUpperCase(),
                               style: t.titleMedium?.copyWith(
                                 letterSpacing: 3,
                                 color: muted,
@@ -207,7 +208,7 @@ class _HaloStats extends StatelessWidget {
   Widget build(BuildContext context) {
     final drive = DriveTracker.instance;
     return ListenableBuilder(
-      listenable: drive,
+      listenable: Listenable.merge([drive, AppSettings.instance]),
       builder: (context, _) {
         final mins = drive.driveTime.inMinutes;
         return Padding(
@@ -216,7 +217,11 @@ class _HaloStats extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              _HaloStat('Trip', drive.tripKm.toStringAsFixed(1), 'km'),
+              _HaloStat(
+                'Trip',
+                Units.show(drive.tripKm).toStringAsFixed(1),
+                Units.distanceUnit,
+              ),
               const SizedBox(height: 18),
               _HaloStat(
                 'Drive',

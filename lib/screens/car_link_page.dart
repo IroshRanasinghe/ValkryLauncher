@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../services/car_link.dart';
 import '../services/fault_codes.dart';
+import '../services/more_bridge.dart';
 import '../services/native_bridge.dart';
 import '../services/settings.dart';
+import '../services/units.dart';
 import '../widgets/dash_card.dart';
 import '../widgets/door_status.dart';
 import 'hybrid_screen.dart';
@@ -31,7 +33,7 @@ class CarLinkPage extends StatelessWidget {
                 subtitle: switch (source) {
                   CarLinkSource.off => 'Door alerts are off',
                   CarLinkSource.obd =>
-                    'A Bluetooth OBD-II adapter (ELM327 type) in the port under '
+                    'A Bluetooth or Wi-Fi OBD-II adapter (ELM327 type) in the port under '
                         'the dashboard. Gives engine data straight away; doors '
                         'need a door query for your car (below).',
                   CarLinkSource.module =>
@@ -49,26 +51,60 @@ class CarLinkPage extends StatelessWidget {
                 ),
               ),
               if (bt) ...[
-                SettingsRow(
-                  title: 'Bluetooth device',
-                  subtitle: s.carLinkName ?? 'None chosen yet',
-                  child: Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      FilledButton.icon(
-                        icon: const Icon(Icons.bluetooth_searching_rounded),
-                        label: const Text('Choose device'),
-                        onPressed: () => _pickDevice(context),
-                      ),
-                      OutlinedButton.icon(
-                        icon: const Icon(Icons.settings_bluetooth_rounded),
-                        label: const Text('Pair a new one'),
-                        onPressed: NativeBridge.openBluetoothSettings,
-                      ),
-                    ],
+                if (source == CarLinkSource.obd)
+                  SettingsRow(
+                    title: 'Adapter type',
+                    child: SettingsPills<bool>(
+                      values: const [false, true],
+                      selected: s.obdWifi,
+                      label: (w) => w ? 'Wi-Fi' : 'Bluetooth',
+                      onSelect: (w) => s.obdWifi = w,
+                    ),
                   ),
-                ),
+                if (source == CarLinkSource.obd && s.obdWifi)
+                  SettingsRow(
+                    title: 'Wi-Fi adapter',
+                    subtitle:
+                        'Join the adapter\'s own Wi-Fi network first. It '
+                        'listens at ${s.obdHost}.',
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        FilledButton.icon(
+                          icon: const Icon(Icons.wifi_find_rounded),
+                          label: const Text('Wi-Fi settings'),
+                          onPressed: More.openInternet,
+                        ),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.edit_rounded),
+                          label: const Text('Change address'),
+                          onPressed: () => _editHost(context),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  SettingsRow(
+                    title: 'Bluetooth device',
+                    subtitle: s.carLinkName ?? 'None chosen yet',
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        FilledButton.icon(
+                          icon: const Icon(Icons.bluetooth_searching_rounded),
+                          label: const Text('Choose device'),
+                          onPressed: () => _pickDevice(context),
+                        ),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.settings_bluetooth_rounded),
+                          label: const Text('Pair a new one'),
+                          onPressed: NativeBridge.openBluetoothSettings,
+                        ),
+                      ],
+                    ),
+                  ),
                 _Status(link: link),
                 if (source == CarLinkSource.obd)
                   SettingsRow(
@@ -201,6 +237,50 @@ class CarLinkPage extends StatelessWidget {
           style: t.bodyMedium?.copyWith(color: muted, fontFamily: 'monospace'),
         ),
     ]);
+  }
+
+  Future<void> _editHost(BuildContext context) async {
+    final s = AppSettings.instance;
+    final c = TextEditingController(text: s.obdHost);
+    final v = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Adapter address'),
+        scrollable: true,
+        content: SizedBox(
+          width: 420,
+          child: TextField(
+            controller: c,
+            autofocus: true,
+            style: const TextStyle(fontSize: 20),
+            decoration: const InputDecoration(
+              hintText: AppSettings.defaultObdHost,
+              helperText: 'On the adapter\'s box or leaflet, as address:port',
+            ),
+            onSubmitted: (v) => Navigator.pop(d, v),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, AppSettings.defaultObdHost),
+            child: const Text('Usual address'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, c.text),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (v == null) return;
+    final host = parseObdHost(v);
+    if (host != null) {
+      s.obdHost = host;
+    } else if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Write it like 192.168.0.10:35000')),
+      );
+    }
   }
 
   Future<void> _pickDevice(BuildContext context) async {
@@ -518,7 +598,7 @@ class _Economy extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    String kmL(double? v) => v == null ? '—' : '${v.toStringAsFixed(1)} km/L';
+    String kmL(double? v) => v == null ? '—' : Units.economy(v);
     Widget stat(String label, String value) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -537,7 +617,7 @@ class _Economy extends StatelessWidget {
           stat('Right now', link.evMode ? 'EV' : kmL(link.instantKmL)),
           stat('This trip', kmL(link.tripKmL)),
           stat('Fuel used', '${link.tripLiters.toStringAsFixed(2)} L'),
-          stat('Distance', '${link.tripKm.toStringAsFixed(1)} km'),
+          stat('Distance', Units.distance(link.tripKm)),
           if (link.soc != null) stat('Hybrid battery', '${link.soc!.round()}%'),
         ],
       ),
@@ -546,7 +626,7 @@ class _Economy extends StatelessWidget {
         'Hybrid battery & energy flow',
         link.soc == null
             ? 'Charge not reported yet. Open to set a car-specific command.'
-            : 'Battery ${link.soc!.round()}%, EV ${link.evKm.toStringAsFixed(1)} km this trip',
+            : 'Battery ${link.soc!.round()}%, EV ${Units.distance(link.evKm)} this trip',
         () => Navigator.push(
           context,
           MaterialPageRoute<void>(builder: (_) => const HybridScreen()),

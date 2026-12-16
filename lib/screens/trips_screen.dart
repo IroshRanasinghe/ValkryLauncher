@@ -6,6 +6,7 @@ import '../services/fuel_range.dart';
 import '../services/more_bridge.dart';
 import '../services/settings.dart';
 import '../services/trip_log.dart';
+import '../services/units.dart';
 import '../widgets/dash_card.dart';
 import 'fuel_qr_screen.dart';
 
@@ -169,7 +170,7 @@ class _TripsTab extends StatelessWidget {
             children: [
               _Big(
                 'This month',
-                '${km.toStringAsFixed(0)} km',
+                Units.distance(km, digits: 0),
                 sub: '${month.length} drives',
               ),
               const SizedBox(width: 12),
@@ -183,7 +184,7 @@ class _TripsTab extends StatelessWidget {
               const SizedBox(width: 12),
               _Big(
                 'Drive in progress',
-                cur == null ? '—' : '${cur.km.toStringAsFixed(1)} km',
+                cur == null ? '—' : Units.distance(cur.km),
                 sub: cur == null
                     ? 'Starts when you drive off'
                     : 'Since ${DateFormat('h:mm a').format(cur.start)}',
@@ -193,7 +194,7 @@ class _TripsTab extends StatelessWidget {
                 _Big(
                   'On battery',
                   '${(km == 0 ? 0 : ev * 100 / km).round()}%',
-                  sub: '${ev.toStringAsFixed(0)} km EV',
+                  sub: '${Units.distance(ev, digits: 0)} EV',
                 ),
               ],
             ],
@@ -260,7 +261,7 @@ class _TripRow extends StatelessWidget {
           context: context,
           builder: (c) => AlertDialog(
             title: const Text('Delete this drive?'),
-            content: Text('$day, $time · ${trip.km.toStringAsFixed(1)} km'),
+            content: Text('$day, $time · ${Units.distance(trip.km)}'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(c, false),
@@ -310,15 +311,15 @@ class _TripRow extends StatelessWidget {
                 ],
               ),
             ),
-            stat('distance', '${trip.km.toStringAsFixed(1)} km'),
+            stat('distance', Units.distance(trip.km)),
             stat('moving', _duration(trip.seconds)),
-            stat('average', '${trip.avgKmh.round()} km/h'),
-            stat('top', '${trip.maxKmh.round()} km/h'),
+            stat('average', Units.speed(trip.avgKmh)),
+            stat('top', Units.speed(trip.maxKmh)),
             stat(
               trip.evKm > 0
                   ? 'EV ${(trip.evKm * 100 / trip.km).round()}%'
                   : 'economy',
-              trip.kmL == null ? '—' : '${trip.kmL!.toStringAsFixed(1)} km/L',
+              trip.kmL == null ? '—' : Units.economy(trip.kmL!),
             ),
           ],
         ),
@@ -358,11 +359,11 @@ class _FuelTab extends StatelessWidget {
                       'Range',
                       FuelRange.rangeKm == null
                           ? '—'
-                          : '${FuelRange.rangeKm!.round()} km',
+                          : Units.distance(FuelRange.rangeKm!, digits: 0),
                       sub: FuelRange.litersLeft == null
                           ? 'Add a full-tank fill-up'
                           : '${FuelRange.litersLeft!.$1.toStringAsFixed(0)} L left · '
-                                '${eco.kmL == null ? 'est.' : '${eco.kmL!.toStringAsFixed(1)} km/L'}',
+                                '${eco.kmL == null ? 'est.' : Units.economy(eco.kmL!)}',
                     ),
                   ],
                 ),
@@ -386,10 +387,10 @@ class _FuelTab extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _Big(
-                      'Cost per km',
+                      'Cost per ${Units.distanceUnit}',
                       eco.costPerKm == null
                           ? '—'
-                          : 'Rs ${eco.costPerKm!.toStringAsFixed(1)}',
+                          : 'Rs ${Units.perDistance(eco.costPerKm!).toStringAsFixed(1)}',
                       sub: lastFill == null
                           ? null
                           : 'Last price Rs ${lastFill.pricePerLiter.toStringAsFixed(0)}/L',
@@ -433,7 +434,7 @@ class _FuelTab extends StatelessWidget {
               ? Center(
                   child: Text(
                     'Add each fill-up with the litres and amount from the receipt.\n'
-                    'Fill to the top twice and real km/L appears.',
+                    'Fill to the top twice and real ${Units.economyUnit} appears.',
                     textAlign: TextAlign.center,
                     style: t.titleMedium?.copyWith(color: muted),
                   ),
@@ -463,7 +464,7 @@ class _FuelTab extends StatelessWidget {
                             DateFormat('EEE d MMM yyyy').format(r.date),
                             'Rs ${r.pricePerLiter.toStringAsFixed(0)}/L',
                             if (r.odometer != null)
-                              '${NumberFormat('#,##0').format(r.odometer)} km',
+                              Units.longDistance(r.odometer!),
                             r.full ? 'Full tank' : 'Part fill',
                           ].join('  ·  '),
                         ),
@@ -487,7 +488,7 @@ Future<void> showRefuelDialog(BuildContext context) async {
   final liters = TextEditingController();
   final cost = TextEditingController();
   final odo = TextEditingController(
-    text: s.odometerKm == null ? '' : s.odometerKm!.round().toString(),
+    text: s.odometerKm == null ? '' : Units.speedNumber(s.odometerKm!),
   );
   var full = true;
   final r = await showDialog<Refuel>(
@@ -520,11 +521,13 @@ Future<void> showRefuelDialog(BuildContext context) async {
                 children: [
                   field(liters, 'Litres', 'L'),
                   field(cost, 'Amount paid', 'Rs'),
-                  field(odo, 'Odometer', 'km'),
+                  field(odo, 'Odometer', Units.distanceUnit),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Filled to the top'),
-                    subtitle: const Text('Needed to work out real km/L'),
+                    subtitle: Text(
+                      'Needed to work out real ${Units.economyUnit}',
+                    ),
                     value: full,
                     onChanged: (v) => set(() => full = v),
                   ),
@@ -548,7 +551,12 @@ Future<void> showRefuelDialog(BuildContext context) async {
                     date: DateTime.now(),
                     liters: l,
                     cost: m,
-                    odometer: double.tryParse(odo.text.replaceAll(',', '')),
+                    odometer: switch (double.tryParse(
+                      odo.text.replaceAll(',', ''),
+                    )) {
+                      final v? => Units.toKm(v),
+                      null => null,
+                    },
                     full: full,
                   ),
                 );
@@ -614,7 +622,7 @@ class _CostsTab extends StatelessWidget {
                       _money(log.totalInYear(now.year)),
                       sub: perKm == null
                           ? null
-                          : 'Rs ${perKm.toStringAsFixed(1)} / km',
+                          : 'Rs ${Units.perDistance(perKm).toStringAsFixed(1)} / ${Units.distanceUnit}',
                     ),
                   ],
                 ),

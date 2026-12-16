@@ -2,10 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../services/settings.dart';
+import '../services/units.dart';
 import '../widgets/dash_card.dart';
 import 'settings_screen.dart';
-
-final _km = NumberFormat.decimalPattern();
 
 /// Settings → Service: odometer and distance-based service reminders.
 class ServicePage extends StatelessWidget {
@@ -19,9 +18,7 @@ class ServicePage extends StatelessWidget {
       children: [
         SettingsGroup('Odometer', [
           SettingsRow(
-            title: odo == null
-                ? 'Not set yet'
-                : '${_km.format(odo.round())} km',
+            title: odo == null ? 'Not set yet' : Units.longDistance(odo),
             subtitle:
                 'Enter what your dashboard shows once; the launcher then '
                 'counts up from there with GPS while you drive.',
@@ -47,9 +44,9 @@ class ServicePage extends StatelessWidget {
         ]),
         SettingsGroup('Reminders', [
           if (odo == null)
-            const Text(
+            Text(
               'Enter the odometer first. Reminders appear on the home screen '
-              '500 km before each item is due.',
+              '${Units.longDistance(500)} before each item is due.',
             )
           else
             for (final item in serviceItems) _ServiceRow(item: item),
@@ -59,7 +56,9 @@ class ServicePage extends StatelessWidget {
   }
 
   Future<void> _editOdometer(BuildContext context, double? current) async {
-    final c = TextEditingController(text: current?.round().toString() ?? '');
+    final c = TextEditingController(
+      text: current == null ? '' : Units.speedNumber(current),
+    );
     final value = await showDialog<double>(
       context: context,
       builder: (context) => AlertDialog(
@@ -71,7 +70,7 @@ class ServicePage extends StatelessWidget {
             autofocus: true,
             keyboardType: TextInputType.number,
             style: const TextStyle(fontSize: 24),
-            decoration: const InputDecoration(suffixText: 'km'),
+            decoration: InputDecoration(suffixText: Units.distanceUnit),
             onSubmitted: (v) => Navigator.pop(context, double.tryParse(v)),
           ),
         ),
@@ -90,7 +89,9 @@ class ServicePage extends StatelessWidget {
         ],
       ),
     );
-    if (value != null && value >= 0) AppSettings.instance.setOdometer(value);
+    if (value != null && value >= 0) {
+      AppSettings.instance.setOdometer(Units.toKm(value));
+    }
   }
 }
 
@@ -105,12 +106,12 @@ class _ServiceRow extends StatelessWidget {
     final left = s.serviceLeftKm(item) ?? 0;
     final t = Theme.of(context).textTheme;
     final (color, status) = left < 0
-        ? (alertRed, 'Overdue by ${_km.format(-left.round())} km')
+        ? (alertRed, 'Overdue by ${Units.longDistance(-left)}')
         : left <= 500
-        ? (Colors.orange, 'Due in ${_km.format(left.round())} km')
+        ? (Colors.orange, 'Due in ${Units.longDistance(left)}')
         : (
             Theme.of(context).colorScheme.onSurfaceVariant,
-            'Next in ${_km.format(left.round())} km',
+            'Next in ${Units.longDistance(left)}',
           );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -148,9 +149,12 @@ class _ServiceRow extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(left: 44),
           child: SettingsPills<int>(
-            values: item.choices,
+            values: Units.choices(item.choices, [
+              for (final km in item.choices)
+                (km / Units.kmPerMile / 500).round() * 500,
+            ], s.serviceInterval(item)),
             selected: s.serviceInterval(item),
-            label: (km) => 'Every ${_km.format(km)} km',
+            label: (km) => 'Every ${Units.longDistance(km)}',
             onSelect: (km) => s.setServiceInterval(item, km),
           ),
         ),

@@ -9,6 +9,7 @@ import '../services/drive_tracker.dart';
 import '../services/native_bridge.dart';
 import '../services/settings.dart';
 import '../services/weather_service.dart';
+import '../services/units.dart';
 import '../widgets/dash_card.dart';
 import '../widgets/dock.dart';
 import '../widgets/home_cards.dart';
@@ -112,7 +113,7 @@ class SpeedTile extends StatelessWidget {
                     textBaseline: TextBaseline.alphabetic,
                     children: [
                       Text(
-                        drive.speedKmh.round().toString(),
+                        Units.speedNumber(drive.speedKmh),
                         style: t.displayLarge?.copyWith(
                           fontWeight: FontWeight.w800,
                           height: 1,
@@ -122,7 +123,7 @@ class SpeedTile extends StatelessWidget {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        'km/h',
+                        Units.speedUnit,
                         style: t.titleMedium?.copyWith(color: muted),
                       ),
                     ],
@@ -141,8 +142,8 @@ class SpeedTile extends StatelessWidget {
                 ),
               Text(
                 limit > 0
-                    ? 'Limit $limit'
-                    : '${drive.tripKm.toStringAsFixed(1)} km · ${drive.headingLabel}',
+                    ? 'Limit ${Units.speedNumber(limit)}'
+                    : '${Units.distance(drive.tripKm)} · ${drive.headingLabel}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: t.bodyMedium?.copyWith(color: muted),
@@ -475,7 +476,7 @@ class _TripTile extends StatelessWidget {
     listenable: DriveTracker.instance,
     builder: (context, _) => _StatTile(
       label: 'Trip',
-      value: '${DriveTracker.instance.tripKm.toStringAsFixed(1)} km',
+      value: Units.distance(DriveTracker.instance.tripKm),
       sub: '${DriveTracker.instance.driveTime.inMinutes} min',
     ),
   );
@@ -628,7 +629,7 @@ class MinimalBody extends StatelessWidget {
                         Icon(Icons.speed_rounded, color: accent, size: 26),
                         const SizedBox(width: 8),
                         Text(
-                          '${drive.speedKmh.round()} km/h',
+                          Units.speed(drive.speedKmh),
                           style: t.titleMedium?.copyWith(
                             color: drive.overLimit ? alertRed : muted,
                             fontWeight: FontWeight.w700,
@@ -997,7 +998,7 @@ class _SpeedBubble extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                drive.speedKmh.round().toString(),
+                Units.speedNumber(drive.speedKmh),
                 style: t.headlineLarge?.copyWith(
                   fontWeight: FontWeight.w800,
                   height: 1,
@@ -1005,7 +1006,7 @@ class _SpeedBubble extends StatelessWidget {
                 ),
               ),
               Text(
-                'km/h',
+                Units.speedUnit,
                 style: t.labelMedium?.copyWith(color: cs.onSurfaceVariant),
               ),
             ],

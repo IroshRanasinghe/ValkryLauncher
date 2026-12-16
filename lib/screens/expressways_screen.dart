@@ -4,6 +4,7 @@ import '../services/drive_tracker.dart';
 import '../services/expressways.dart';
 import '../services/more_bridge.dart';
 import '../services/settings.dart';
+import '../services/units.dart';
 import '../widgets/dash_card.dart';
 
 /// Every place to get on or off Sri Lanka's expressways. A tap starts
@@ -237,7 +238,7 @@ class _PlaceTile extends StatelessWidget {
           if (km != null) ...[
             const SizedBox(width: 10),
             Text(
-              '${km < 10 ? km.toStringAsFixed(1) : km.round()} km',
+              Units.distance(km, digits: km < 10 ? 1 : 0),
               style: t.titleMedium?.copyWith(color: muted),
             ),
           ],

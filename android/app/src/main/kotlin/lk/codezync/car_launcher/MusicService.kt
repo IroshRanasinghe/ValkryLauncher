@@ -30,7 +30,14 @@ import android.os.Looper
  */
 class MusicService : Service() {
 
-    data class Item(val title: String, val artist: String, val uri: String, val stream: Boolean)
+    /** [key] names a music file for the play counts; null for radio. */
+    data class Item(
+        val title: String,
+        val artist: String,
+        val uri: String,
+        val stream: Boolean,
+        val key: String? = null,
+    )
 
     companion object {
         private const val CHANNEL = "player"
@@ -67,6 +74,10 @@ class MusicService : Service() {
         }
     }
 
+    /** For the moving bars; 0 while nothing plays. */
+    val soundSession: Int
+        get() = if (prepared && player?.isPlaying == true) player?.audioSessionId ?: 0 else 0
+
     private var player: MediaPlayer? = null
     private lateinit var session: MediaSession
     private lateinit var audio: AudioManager
@@ -92,11 +103,24 @@ class MusicService : Service() {
     private var retries = 0
     private val retry = Runnable { load(true) }
 
+    /** Seconds of the current song heard so far; -1 once it is counted. */
+    private var heard = 0
+
     private val saveTick = object : Runnable {
         override fun run() {
             savePlace()
+            if (heard >= 0) {
+                heard += 5
+                if (heard >= 30) countPlay()
+            }
             main.postDelayed(this, 5000)
         }
+    }
+
+    private fun countPlay() {
+        if (heard < 0) return
+        heard = -1
+        queue.getOrNull(index)?.key?.let { PlayCounts.add(this, it) }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -105,6 +129,7 @@ class MusicService : Service() {
         super.onCreate()
         instance = this
         saved = SavedQueue(this)
+        ProblemLog.install(this)
         AudioFx.init(this)
         audio = getSystemService(AUDIO_SERVICE) as AudioManager
         session = MediaSession(this, "CarLauncherPlayer").apply {
@@ -150,6 +175,7 @@ class MusicService : Service() {
     private fun play() {
         startAt = 0
         place = 0
+        heard = 0
         retries = 0
         queue.getOrNull(index)?.let { saved.savePlace(it.uri, index, 0) }
         load(true)
@@ -175,6 +201,7 @@ class MusicService : Service() {
                 queue = s.items
                 index = s.index
                 startAt = s.position
+                if (startAt >= 30_000) heard = -1 // counted before the restart
                 retries = 20
                 load(true)
             }
@@ -226,7 +253,12 @@ class MusicService : Service() {
             announceSession(it.audioSessionId)
             if (playWhenReady) resume() else publish()
         }
-        p.setOnCompletionListener { if (!item.stream) skip(1) }
+        p.setOnCompletionListener {
+            if (!item.stream) {
+                countPlay() // songs shorter than 30 s
+                skip(1)
+            }
+        }
         p.setOnErrorListener { _, _, _ ->
             failed("Can't play ${item.title}")
             true
@@ -282,7 +314,8 @@ class MusicService : Service() {
         p.setVolume(1f, 1f)
         p.start()
         main.removeCallbacks(saveTick)
-        main.post(saveTick)
+        savePlace()
+        main.postDelayed(saveTick, 5000)
         publish()
     }
 

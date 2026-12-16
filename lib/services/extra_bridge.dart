@@ -29,22 +29,38 @@ class Track {
   final String id, title, artist, album, uri, folder, volume;
   final Duration duration;
 
+  /// Names the song for playlists and play counts. Android's own ids change
+  /// when a USB drive is scanned again, so they can't be used for that.
+  String get key => '$folder|$title|$artist|${duration.inSeconds}';
+
+  PlayItem get playItem => PlayItem(title, artist, uri, key: key);
+
   /// Internal storage is "external_primary"; anything else is a card / USB.
   bool get removable => volume != 'external_primary' && volume != 'external';
 }
 
 /// One item for the launcher's own player.
 class PlayItem {
-  const PlayItem(this.title, this.artist, this.uri, {this.stream = false});
+  const PlayItem(
+    this.title,
+    this.artist,
+    this.uri, {
+    this.stream = false,
+    this.key,
+  });
 
   final String title, artist, uri;
   final bool stream;
 
-  Map<String, Object> toMap() => {
+  /// Set for music files, so their plays are counted.
+  final String? key;
+
+  Map<String, Object?> toMap() => {
     'title': title,
     'artist': artist,
     'uri': uri,
     'stream': stream,
+    'key': key,
   };
 }
 
@@ -116,6 +132,43 @@ class Extra {
   static Future<bool> resumePlayer() async =>
       await _call<bool>('resumePlayer') ?? false;
 
+  /// Times each song ([Track.key]) was played.
+  static Future<Map<String, int>> playCounts() async =>
+      (await _call<Map<dynamic, dynamic>>('playCounts'))?.cast<String, int>() ??
+      {};
+
+  static Future<void> clearPlayCounts() => _call('clearPlayCounts');
+
+  // ---- Visualiser ----
+  static Future<bool> hasSoundPermission() async =>
+      await _call<bool>('hasSoundPermission') ?? false;
+  static Future<bool> soundPermission() async =>
+      await _call<bool>('soundPermission') ?? false;
+
+  /// Loudness of 24 pitches, low to high, each 0..1.
+  static final Stream<List<double>> soundBars =
+      const EventChannel('car_launcher/visualizer')
+          .receiveBroadcastStream()
+          .map((e) => (e as List).cast<double>())
+          .handleError((Object _) {});
+
+  // ---- Problem reports ----
+  static Future<List<Map<String, dynamic>>> problems() async => [
+    for (final m in await _call<List<dynamic>>('problems') ?? [])
+      Map<String, dynamic>.from(m as Map),
+  ];
+
+  static Future<void> logProblem(String kind, String text) =>
+      _call('logProblem', {'kind': kind, 'text': text});
+
+  static Future<void> clearProblems() => _call('clearProblems');
+
+  static Future<Map<String, String>> deviceInfo() async =>
+      (await _call<Map<dynamic, dynamic>>(
+        'deviceInfo',
+      ))?.cast<String, String>() ??
+      {};
+
   static Future<void> stopPlayer() => _call('stopPlayer');
 
   // ---- Floating speed ----
@@ -128,11 +181,13 @@ class Extra {
     required int limit,
     required int color,
     required int size,
+    bool miles = false,
   }) async =>
       await _call<bool>('overlayStart', {
         'limit': limit,
         'color': color,
         'size': size,
+        'miles': miles,
       }) ??
       false;
 
@@ -167,8 +222,17 @@ class Extra {
   static Future<bool> deleteFile(String path) async =>
       await _call<bool>('deleteFile', {'path': path}) ?? false;
 
-  static Future<bool> saveDocument(String name, String text) async =>
-      await _call<bool>('saveDocument', {'name': name, 'text': text}) ?? false;
+  static Future<bool> saveDocument(
+    String name,
+    String text, {
+    String type = 'application/json',
+  }) async =>
+      await _call<bool>('saveDocument', {
+        'name': name,
+        'text': text,
+        'type': type,
+      }) ??
+      false;
 
   static Future<String?> openDocument() => _call<String>('openDocument');
 

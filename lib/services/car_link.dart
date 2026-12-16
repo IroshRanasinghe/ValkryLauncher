@@ -40,7 +40,7 @@ enum EnergyFlow {
   final String detail;
 }
 
-/// Door status and engine data from the car, via a Bluetooth OBD adapter,
+/// Door status and engine data from the car, via a Bluetooth or Wi-Fi OBD adapter,
 /// a DIY door module, or a simulation for trying the screens out.
 class CarLink extends ChangeNotifier {
   CarLink._();
@@ -237,6 +237,8 @@ class CarLink extends ChangeNotifier {
     final config = [
       s.carLinkSource.name,
       s.carLinkAddress,
+      s.obdWifi,
+      s.obdHost,
       s.doorQuery,
       s.doorRestore,
       s.hybridQuery,
@@ -283,7 +285,8 @@ class CarLink extends ChangeNotifier {
 
       case CarLinkSource.obd:
       case CarLinkSource.module:
-        final address = s.carLinkAddress;
+        final wifi = s.carLinkSource == CarLinkSource.obd && s.obdWifi;
+        final address = wifi ? 'tcp:${s.obdHost}' : s.carLinkAddress;
         if (address == null) {
           state = LinkState.needsDevice;
           break;
@@ -291,7 +294,7 @@ class CarLink extends ChangeNotifier {
         state = LinkState.connecting;
         notifyListeners();
         try {
-          if (!await NativeBridge.btPermission()) {
+          if (!wifi && !await NativeBridge.btPermission()) {
             state = LinkState.error;
             error = 'Bluetooth permission is off';
             break;
@@ -566,4 +569,15 @@ class CarLink extends ChangeNotifier {
       }
     });
   }
+}
+
+/// "host" or "host:port" as typed, completed with the usual port; null when
+/// it can't be an address.
+String? parseObdHost(String typed) {
+  final m = RegExp(
+    r'^([A-Za-z0-9][A-Za-z0-9.-]*)(?::(\d{1,5}))?$',
+  ).firstMatch(typed.trim());
+  if (m == null) return null;
+  final port = int.parse(m.group(2) ?? '35000');
+  return port < 1 || port > 65535 ? null : '${m.group(1)}:$port';
 }

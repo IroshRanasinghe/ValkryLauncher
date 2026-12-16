@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'camera_screen.dart';
 import 'package:intl/intl.dart';
 
+import '../services/child_lock.dart';
 import '../services/drive_tracker.dart';
 import '../services/extra_bridge.dart';
 import '../services/floating_speed.dart';
@@ -638,6 +639,8 @@ Future<void> runGesture(BuildContext context, Swipe swipe) async {
       pkg == null ? open(const PhoneScreen()) : NativeBridge.launch(pkg);
     case GestureAction.camera:
       open(const CameraScreen());
+    case GestureAction.childLock:
+      ChildLock.instance.lock();
     case GestureAction.nextLayout:
       s.layout = layouts[(s.layout.index + 1) % layouts.length];
     case GestureAction.prevLayout:

@@ -1,6 +1,8 @@
 // The "Where to?" card: Home and Work go to the saved addresses.
 import 'package:car_launcher/screens/more_layouts.dart';
+import 'package:car_launcher/screens/nearby_screen.dart';
 import 'package:car_launcher/screens/settings_screen.dart';
+import 'package:car_launcher/services/nearby.dart';
 import 'package:car_launcher/services/settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -54,13 +56,16 @@ void main() {
     );
   });
 
-  testWidgets('Fuel is still a map search', (t) async {
+  testWidgets('Fuel opens the list of places nearby', (t) async {
     await open(t, {'homeAddress': '12 Lake Road, Kandy'});
     await t.tap(find.text('Fuel'));
-    await t.pump();
+    await t.pumpAndSettle();
     expect(
-      (calls.single.arguments as Map)['uri'],
-      'geo:0,0?q=petrol%20station',
+      t.widget<NearbyScreen>(find.byType(NearbyScreen)).kind,
+      PlaceKind.fuel,
     );
+    expect(find.textContaining('Waiting for the GPS'), findsOneWidget);
+    await t.tap(find.text('Search in maps app'));
+    expect((calls.single.arguments as Map)['query'], 'petrol station');
   });
 }

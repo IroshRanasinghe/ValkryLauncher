@@ -2,17 +2,23 @@ package lk.codezync.car_launcher
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
-import android.bluetooth.BluetoothSocket
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
+import java.io.Closeable
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.util.UUID
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
- * Bluetooth (classic, serial) link to the car.
+ * Link to the car over Bluetooth (classic, serial), or over Wi-Fi when the
+ * address is "tcp:host:port".
  *
  * mode "obd":    an ELM327-type OBD-II adapter. Polls standard engine data and,
  *                when a door query is configured, the car's door status.
@@ -22,10 +28,13 @@ import java.util.concurrent.TimeUnit
  * Everything is sent to Flutter through [onEvent] as a map.
  */
 @SuppressLint("MissingPermission") // checked by MainActivity before connect()
-class CarLink(private val onEvent: (Map<String, Any?>) -> Unit) {
+class CarLink(private val context: Context, private val onEvent: (Map<String, Any?>) -> Unit) {
 
     private val spp: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
     private val main = Handler(Looper.getMainLooper())
+
+    private class Link(val input: InputStream, val output: OutputStream, private val socket: Closeable) :
+        Closeable by socket
 
     private class Request(val command: String, val reply: (String) -> Unit)
 
@@ -35,7 +44,7 @@ class CarLink(private val onEvent: (Map<String, Any?>) -> Unit) {
     @Volatile private var hybridQuery: List<String> = emptyList()
 
     @Volatile private var running = false
-    @Volatile private var socket: BluetoothSocket? = null
+    @Volatile private var socket: Closeable? = null
     private var thread: Thread? = null
 
     var lastState: Map<String, Any?> = mapOf("state" to "off")
@@ -95,9 +104,9 @@ class CarLink(private val onEvent: (Map<String, Any?>) -> Unit) {
                 emit(mapOf("state" to "connecting"))
                 val s = open(address)
                 socket = s
-                val input = s.inputStream
-                val output = s.outputStream
-                if (mode == "module") runModule(input) else runObd(input, output, doorQuery, doorRestore)
+                if (!running) break // switched off while connecting
+                if (mode == "module") runModule(s.input)
+                else runObd(s.input, s.output, doorQuery, doorRestore)
             } catch (e: Exception) {
                 if (!running) break
                 emit(mapOf("state" to "error", "error" to (e.message ?: e.javaClass.simpleName)))
@@ -110,7 +119,38 @@ class CarLink(private val onEvent: (Map<String, Any?>) -> Unit) {
         }
     }
 
-    private fun open(address: String): BluetoothSocket {
+    private fun open(address: String): Link =
+        if (address.startsWith("tcp:")) openWifi(address.removePrefix("tcp:")) else openBluetooth(address)
+
+    /**
+     * Wi-Fi adapters are a hotspot without internet. Android then prefers
+     * mobile data, so the connection is tied to the Wi-Fi network.
+     */
+    private fun openWifi(hostPort: String): Link {
+        val host = hostPort.substringBeforeLast(':')
+        val port = hostPort.substringAfterLast(':').toInt()
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        @Suppress("DEPRECATION")
+        val wifi = cm.allNetworks.firstOrNull {
+            cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        }
+        val s = Socket()
+        socket = s // lets disconnect() stop a connection attempt
+        try {
+            wifi?.bindSocket(s)
+            s.tcpNoDelay = true
+            s.connect(InetSocketAddress(host, port), 6000)
+        } catch (e: Exception) {
+            try { s.close() } catch (_: Exception) {}
+            throw IllegalStateException(
+                if (wifi == null) "Not connected to the adapter's Wi-Fi"
+                else "No answer from $host:$port"
+            )
+        }
+        return Link(s.getInputStream(), s.getOutputStream(), s)
+    }
+
+    private fun openBluetooth(address: String): Link {
         val adapter = BluetoothAdapter.getDefaultAdapter()
             ?: throw IllegalStateException("No Bluetooth on this device")
         if (!adapter.isEnabled) throw IllegalStateException("Bluetooth is off")
@@ -118,12 +158,13 @@ class CarLink(private val onEvent: (Map<String, Any?>) -> Unit) {
         // permission, which the launcher doesn't otherwise need.
         try { adapter.cancelDiscovery() } catch (_: SecurityException) {}
         val device = adapter.getRemoteDevice(address)
-        return try {
+        val s = try {
             device.createRfcommSocketToServiceRecord(spp).also { it.connect() }
         } catch (e: Exception) {
             // Many cheap adapters only accept an insecure connection.
             device.createInsecureRfcommSocketToServiceRecord(spp).also { it.connect() }
         }
+        return Link(s.inputStream, s.outputStream, s)
     }
 
     // ---- DIY door module ----------------------------------------------------
@@ -232,6 +273,9 @@ class CarLink(private val onEvent: (Map<String, Any?>) -> Unit) {
         }
     }
 
+    /** Replies in a row that never came. */
+    private var silent = 0
+
     /** Sends one command and reads until the ">" prompt. Spaces removed. */
     private fun command(input: InputStream, output: OutputStream, c: String, timeoutMs: Long): String {
         // Drop anything left over from a previous reply.
@@ -240,17 +284,24 @@ class CarLink(private val onEvent: (Map<String, Any?>) -> Unit) {
         output.flush()
         val sb = StringBuilder()
         val end = System.currentTimeMillis() + timeoutMs
+        var done = false
         while (System.currentTimeMillis() < end) {
             if (input.available() > 0) {
                 val b = input.read()
                 if (b < 0) throw IllegalStateException("Adapter disconnected")
-                if (b.toChar() == '>') break
+                if (b.toChar() == '>') { done = true; break }
                 sb.append(b.toChar())
             } else {
                 Thread.sleep(10)
             }
         }
         if (!running) throw InterruptedException()
+        // A Wi-Fi adapter that lost power doesn't close the connection.
+        silent = if (done || sb.isNotEmpty()) 0 else silent + 1
+        if (silent >= 3) {
+            silent = 0
+            throw IllegalStateException("The adapter stopped answering")
+        }
         return sb.toString()
             .replace("SEARCHING...", "")
             .replace(" ", "")

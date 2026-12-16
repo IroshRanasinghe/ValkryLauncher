@@ -8,6 +8,7 @@ import '../services/car_link.dart';
 import '../services/drive_tracker.dart';
 import '../services/settings.dart';
 import '../services/weather_service.dart';
+import '../services/units.dart';
 import '../widgets/car_view.dart';
 import '../widgets/dash_card.dart';
 import '../widgets/home_cards.dart';
@@ -240,9 +241,11 @@ class TwinDialsBody extends StatelessWidget {
               child: _Dial(
                 value: drive.speedKmh,
                 max: 180,
-                text: drive.speedKmh.round().toString(),
-                unit: 'km/h',
-                label: limit > 0 ? 'Limit $limit' : drive.headingLabel,
+                text: Units.speedNumber(drive.speedKmh),
+                unit: Units.speedUnit,
+                label: limit > 0
+                    ? 'Limit ${Units.speedNumber(limit)}'
+                    : drive.headingLabel,
                 alert: drive.overLimit,
               ),
             ),
@@ -283,9 +286,9 @@ class TwinDialsBody extends StatelessWidget {
                   : _Dial(
                       value: drive.avgSpeedKmh,
                       max: 120,
-                      text: drive.avgSpeedKmh.round().toString(),
-                      unit: 'Average km/h',
-                      label: '${drive.tripKm.toStringAsFixed(1)} km trip',
+                      text: Units.speedNumber(drive.avgSpeedKmh),
+                      unit: 'Average ${Units.speedUnit}',
+                      label: '${Units.distance(drive.tripKm)} trip',
                     ),
             ),
           ],
@@ -314,7 +317,7 @@ class TwinDialsBody extends StatelessWidget {
       child: Row(
         children: [
           chip(w.condition.$1, w.temp == null ? '--°' : '${w.temp!.round()}°'),
-          chip(Icons.route_rounded, '${drive.tripKm.toStringAsFixed(1)} km'),
+          chip(Icons.route_rounded, Units.distance(drive.tripKm)),
           chip(Icons.schedule_rounded, '${drive.driveTime.inMinutes} min'),
         ],
       ),
@@ -549,7 +552,7 @@ class _CarPanel extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          drive.speedKmh.round().toString(),
+                          Units.speedNumber(drive.speedKmh),
                           style: t.headlineLarge?.copyWith(
                             fontWeight: FontWeight.w800,
                             height: 1,
@@ -557,7 +560,7 @@ class _CarPanel extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          'km/h',
+                          Units.speedUnit,
                           style: t.bodySmall?.copyWith(color: muted),
                         ),
                       ],
@@ -569,7 +572,7 @@ class _CarPanel extends StatelessWidget {
                       Text(
                         soc != null
                             ? '${soc.round()}%'
-                            : '${drive.tripKm.toStringAsFixed(1)} km',
+                            : Units.distance(drive.tripKm),
                         style: t.titleLarge?.copyWith(
                           fontWeight: FontWeight.w800,
                         ),

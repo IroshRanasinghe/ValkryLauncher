@@ -5,13 +5,16 @@ import 'package:flutter/material.dart';
 import '../services/drive_tracker.dart';
 import '../services/more_bridge.dart';
 import '../services/native_bridge.dart';
+import '../services/nearby.dart';
 import '../services/settings.dart';
 import '../services/weather_service.dart';
+import '../services/units.dart';
 import '../widgets/dash_card.dart';
 import '../widgets/home_cards.dart';
 import '../widgets/place_search.dart';
 import 'expressways_screen.dart';
 import 'home_car.dart';
+import 'nearby_screen.dart';
 import 'settings_screen.dart';
 
 // ===========================================================================
@@ -73,7 +76,7 @@ class _CalmSpeed extends StatelessWidget {
                 Flexible(
                   child: FittedBox(
                     child: Text(
-                      drive.speedKmh.round().toString(),
+                      Units.speedNumber(drive.speedKmh),
                       style: t.displayLarge?.copyWith(
                         fontSize: 190,
                         fontWeight: FontWeight.w300,
@@ -93,12 +96,12 @@ class _CalmSpeed extends StatelessWidget {
               ],
             ),
             Text(
-              'km/h',
+              Units.speedUnit,
               style: t.headlineSmall?.copyWith(color: muted, letterSpacing: 2),
             ),
             const SizedBox(height: 24),
             Text(
-              '${drive.tripKm.toStringAsFixed(1)} km   ·   '
+              '${Units.distance(drive.tripKm)}   ·   '
               '${drive.driveTime.inMinutes} min   ·   ${drive.headingLabel}',
               style: t.titleMedium?.copyWith(color: muted),
             ),
@@ -193,7 +196,7 @@ class DashboardBody extends StatelessWidget {
   }
 }
 
-/// Quick destinations: the saved Home and Work, or a map search nearby.
+/// Quick destinations: the saved Home and Work, or places nearby.
 class WhereToCard extends StatelessWidget {
   const WhereToCard({super.key, this.expressways = false});
 
@@ -201,8 +204,8 @@ class WhereToCard extends StatelessWidget {
   final bool expressways;
 
   static const _places = [
-    ('Fuel', Icons.local_gas_station_rounded, 'petrol station'),
-    ('Parking', Icons.local_parking_rounded, 'parking'),
+    (PlaceKind.fuel, Icons.local_gas_station_rounded),
+    (PlaceKind.parking, Icons.local_parking_rounded),
   ];
 
   @override
@@ -227,8 +230,18 @@ class WhereToCard extends StatelessWidget {
                 Icons.work_rounded,
                 () => _goSaved(context, AppSettings.instance.workAddress),
               ),
-              for (final (label, icon, query) in _places)
-                _button(context, label, icon, () => _go(query)),
+              for (final (kind, icon) in _places)
+                _button(
+                  context,
+                  kind.label,
+                  icon,
+                  () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => NearbyScreen(kind: kind),
+                    ),
+                  ),
+                ),
               if (expressways)
                 _button(
                   context,
@@ -305,16 +318,6 @@ class WhereToCard extends StatelessWidget {
       messenger.showSnackBar(
         const SnackBar(content: Text('No navigation app could be opened')),
       );
-    }
-  }
-
-  static Future<void> _go(String query) async {
-    final opened = await NativeBridge.openUri(
-      'geo:0,0?q=${Uri.encodeComponent(query)}',
-    );
-    if (!opened) {
-      final pkg = AppSettings.instance.dockApp('nav');
-      if (pkg != null) NativeBridge.launch(pkg);
     }
   }
 }
@@ -405,8 +408,8 @@ class _SportGauge extends StatelessWidget {
           curve: Curves.easeOutCubic,
           builder: (context, speed, _) => CustomPaint(
             painter: _SegmentGaugePainter(
-              speed: speed,
-              limit: limit.toDouble(),
+              speed: Units.show(speed),
+              limit: Units.show(limit),
               dark: night,
             ),
             child: Center(
@@ -417,7 +420,7 @@ class _SportGauge extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        speed.round().toString(),
+                        Units.speedNumber(speed),
                         style: t.displayLarge?.copyWith(
                           fontSize: 110,
                           fontWeight: FontWeight.w900,
@@ -428,7 +431,7 @@ class _SportGauge extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        'KM/H',
+                        Units.speedUnit.toUpperCase(),
                         style: t.titleMedium?.copyWith(
                           fontStyle: FontStyle.italic,
                           letterSpacing: 4,
@@ -458,7 +461,7 @@ class _SegmentGaugePainter extends CustomPainter {
   final double limit;
   final bool dark;
 
-  static const _max = 200.0;
+  final double _max = Units.dialMax(200);
   static const _segments = 40;
   static const _start = math.pi * 140 / 180;
   static const _sweep = math.pi * 260 / 180;
@@ -544,7 +547,10 @@ class _SegmentGaugePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SegmentGaugePainter old) =>
-      old.speed != speed || old.limit != limit || old.dark != dark;
+      old.speed != speed ||
+      old.limit != limit ||
+      old.dark != dark ||
+      old._max != _max;
 }
 
 class _SportStats extends StatelessWidget {
@@ -558,7 +564,7 @@ class _SportStats extends StatelessWidget {
       listenable: Listenable.merge([drive, w]),
       builder: (context, _) => Row(
         children: [
-          _tile(context, 'Trip', '${drive.tripKm.toStringAsFixed(1)} km'),
+          _tile(context, 'Trip', Units.distance(drive.tripKm)),
           _tile(context, 'Drive', '${drive.driveTime.inMinutes} min'),
           _tile(context, 'Heading', drive.headingLabel),
           _tile(

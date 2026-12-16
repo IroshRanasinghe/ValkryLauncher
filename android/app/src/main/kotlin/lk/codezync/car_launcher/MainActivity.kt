@@ -44,7 +44,7 @@ class MainActivity : FlutterActivity() {
 
     // ---- Car link (OBD adapter / door module over Bluetooth) ---------------
     private var carSink: EventChannel.EventSink? = null
-    private val carLink = CarLink { carSink?.success(it) }
+    private val carLink by lazy { CarLink(applicationContext) { carSink?.success(it) } }
     private var pendingBtPermission: MethodChannel.Result? = null
     private var extra: ExtraChannel? = null
     private val sessionReceiver = AudioSessionReceiver()
@@ -127,6 +127,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ProblemLog.install(this)
         // Players announce their audio sessions so the equaliser can attach.
         val fx = IntentFilter().apply {
             addAction(android.media.audiofx.AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
@@ -175,6 +176,7 @@ class MainActivity : FlutterActivity() {
         MoreChannel(this, messenger, extra!!)
         UpdateChannel(this, messenger, extra!!)
         WheelKeys.attach(this, messenger)
+        EventChannel(messenger, "car_launcher/visualizer").setStreamHandler(SoundBars(this))
 
         val channel = MethodChannel(messenger, "car_launcher/system")
         systemChannel = channel
@@ -203,7 +205,8 @@ class MainActivity : FlutterActivity() {
                 }
                 "btDevices" -> result.success(if (hasBtPermission()) carLink.bondedDevices() else emptyList())
                 "carLinkConnect" -> {
-                    if (!hasBtPermission()) {
+                    val wifi = call.argument<String>("address")!!.startsWith("tcp:")
+                    if (!wifi && !hasBtPermission()) {
                         result.success(false)
                     } else {
                         carLink.connect(

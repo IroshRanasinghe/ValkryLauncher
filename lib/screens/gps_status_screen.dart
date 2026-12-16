@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../services/drive_tracker.dart';
+import '../services/units.dart';
 import '../widgets/dash_card.dart';
 
 /// One satellite the GPS hears.
@@ -228,7 +229,7 @@ class _GpsStatusScreenState extends State<GpsStatusScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-              line('Speed', '${DriveTracker.instance.speedKmh.round()} km/h'),
+              line('Speed', Units.speed(DriveTracker.instance.speedKmh)),
               line('Accuracy', acc == null ? '–' : '± ${acc.round()} m'),
               line(
                 'Last position',

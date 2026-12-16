@@ -48,9 +48,10 @@ class OverlayService : Service(), LocationListener {
 
         fun canDraw(ctx: Context) = Settings.canDrawOverlays(ctx)
 
-        fun start(ctx: Context, limit: Int, color: Int, size: Int) {
+        fun start(ctx: Context, limit: Int, color: Int, size: Int, miles: Boolean) {
             val i = Intent(ctx, OverlayService::class.java)
                 .putExtra("limit", limit).putExtra("color", color).putExtra("size", size)
+                .putExtra("miles", miles)
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
         }
 
@@ -60,7 +61,8 @@ class OverlayService : Service(), LocationListener {
     private lateinit var wm: WindowManager
     private var bubble: Bubble? = null
     private var params: WindowManager.LayoutParams? = null
-    private var limit = 0
+    private var limit = 0 // km/h
+    private var miles = false
     private var color = Color.parseColor("#FF7A1A")
     private var sizePx = 0
 
@@ -77,6 +79,7 @@ class OverlayService : Service(), LocationListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         foreground()
         limit = intent?.getIntExtra("limit", 0) ?: 0
+        miles = intent?.getBooleanExtra("miles", false) ?: false
         color = intent?.getIntExtra("color", color) ?: color
         val dp = intent?.getIntExtra("size", 96) ?: 96
         sizePx = (dp * resources.displayMetrics.density).toInt()
@@ -192,9 +195,9 @@ class OverlayService : Service(), LocationListener {
             c.drawCircle(w / 2, w / 2, w / 2 - ring.strokeWidth, bg)
             c.drawCircle(w / 2, w / 2, w / 2 - ring.strokeWidth, ring)
             text.textSize = w * 0.36f
-            c.drawText("$speed", w / 2, w * 0.56f, text)
+            c.drawText("${if (miles) Math.round(speed / 1.609344) else speed}", w / 2, w * 0.56f, text)
             text.textSize = w * 0.13f
-            c.drawText("km/h", w / 2, w * 0.76f, text)
+            c.drawText(if (miles) "mph" else "km/h", w / 2, w * 0.76f, text)
         }
 
         @SuppressLint("ClickableViewAccessibility")

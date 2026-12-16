@@ -9,6 +9,7 @@ import 'native_bridge.dart';
 import 'settings.dart';
 import 'trip_log.dart';
 import 'weather_service.dart';
+import 'units.dart';
 
 /// A short message shown at the top of the home screen.
 class Notice {
@@ -147,7 +148,7 @@ class DriveNotices extends ChangeNotifier {
         title: 'Low fuel',
         text: r == null
             ? 'Fill up soon.'
-            : 'About ${r.round()} km left in the tank.',
+            : 'About ${Units.distance(r, digits: 0)} left in the tank.',
         color: Colors.orange,
         action: (
           'Find fuel',
@@ -173,7 +174,7 @@ class DriveNotices extends ChangeNotifier {
       Notice(
         id: 'score',
         icon: Icons.emoji_events_rounded,
-        title: 'Drive score $sc  ·  ${t.km.toStringAsFixed(1)} km',
+        title: 'Drive score $sc  ·  ${Units.distance(t.km)}',
         text: driveTip(t),
         color: scoreColor(sc),
       ),

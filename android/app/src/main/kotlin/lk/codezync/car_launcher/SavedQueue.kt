@@ -28,7 +28,7 @@ class SavedQueue(context: Context) {
         for (i in items) {
             json.put(
                 JSONObject().put("title", i.title).put("artist", i.artist)
-                    .put("uri", i.uri).put("stream", i.stream)
+                    .put("uri", i.uri).put("stream", i.stream).put("key", i.key)
             )
         }
         val out = try { file.startWrite() } catch (_: Exception) { return@execute }
@@ -53,6 +53,7 @@ class SavedQueue(context: Context) {
             val o = json.getJSONObject(it)
             MusicService.Item(
                 o.getString("title"), o.getString("artist"), o.getString("uri"), o.getBoolean("stream"),
+                if (o.has("key")) o.getString("key") else null,
             )
         }
         val uri = prefs.getString("uri", null)

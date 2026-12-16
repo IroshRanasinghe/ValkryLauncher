@@ -18,7 +18,7 @@ class FloatingSpeed {
   static Future<void> _sync() async {
     final s = AppSettings.instance;
     final key = s.floatingSpeed
-        ? '${DriveTracker.instance.activeLimit}|${s.accentColor.toARGB32()}|${s.floatingSize}'
+        ? '${DriveTracker.instance.activeLimit}|${s.accentColor.toARGB32()}|${s.floatingSize}|${s.miles}'
         : 'off';
     if (key == _last) return;
     _last = key;
@@ -30,6 +30,7 @@ class FloatingSpeed {
       limit: DriveTracker.instance.activeLimit,
       color: s.accentColor.toARGB32(),
       size: s.floatingSize,
+      miles: s.miles,
     );
     if (!ok) _last = null; // permission missing; try again later
   }

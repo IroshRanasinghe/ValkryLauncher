@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../services/car_link.dart';
 import '../services/settings.dart';
+import '../services/units.dart';
 import '../widgets/dash_card.dart';
 import 'settings_screen.dart';
 
@@ -177,7 +178,7 @@ class _HybridScreenState extends State<HybridScreen>
                                 _stat(
                                   t,
                                   'EV distance',
-                                  '${link.evKm.toStringAsFixed(1)} km',
+                                  Units.distance(link.evKm),
                                 ),
                                 _stat(
                                   t,
@@ -193,7 +194,7 @@ class _HybridScreenState extends State<HybridScreen>
                                   'Fuel economy',
                                   link.tripKmL == null
                                       ? '—'
-                                      : '${link.tripKmL!.toStringAsFixed(1)} km/L',
+                                      : Units.economy(link.tripKmL!),
                                 ),
                               ],
                             ),
