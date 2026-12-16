@@ -1324,6 +1324,13 @@ class _CarPage extends StatelessWidget {
             onSave: (v) => s.carYear = v,
           ),
           _TextRow(
+            icon: Icons.settings_suggest_rounded,
+            title: 'Engine size',
+            value: s.engineSize,
+            hint: 'e.g. 1500 cc or 1.5 L',
+            onSave: (v) => s.engineSize = v,
+          ),
+          _TextRow(
             icon: Icons.pin_rounded,
             title: 'Number plate',
             value: s.carPlate,

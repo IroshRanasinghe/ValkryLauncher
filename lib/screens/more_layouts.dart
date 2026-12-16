@@ -9,6 +9,7 @@ import '../services/settings.dart';
 import '../services/weather_service.dart';
 import '../widgets/dash_card.dart';
 import '../widgets/home_cards.dart';
+import '../widgets/place_search.dart';
 import 'expressways_screen.dart';
 import 'home_car.dart';
 import 'settings_screen.dart';
@@ -210,8 +211,8 @@ class WhereToCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const CardLabel('Where to?'),
-          const SizedBox(height: 12),
+          const _SearchBar(),
+          const SizedBox(height: 4),
           Row(
             children: [
               _button(
@@ -315,6 +316,42 @@ class WhereToCard extends StatelessWidget {
       final pkg = AppSettings.instance.dockApp('nav');
       if (pkg != null) NativeBridge.launch(pkg);
     }
+  }
+}
+
+/// "Where to?" as a search box: tap to type a place.
+class _SearchBar extends StatelessWidget {
+  const _SearchBar();
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.onSurface.withValues(alpha: 0.07),
+      shape: const StadiumBorder(),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: () => searchPlace(context),
+        child: SizedBox(
+          height: 44,
+          child: Row(
+            children: [
+              const SizedBox(width: 16),
+              Icon(Icons.search_rounded, color: accent),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Where to?',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 17, color: cs.onSurfaceVariant),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

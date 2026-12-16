@@ -698,6 +698,11 @@ class _FaultCodes extends StatelessWidget {
   }
 
   Future<void> _confirmClear(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    void stopFirst() => messenger.showSnackBar(
+      const SnackBar(content: Text('Stop the car before clearing codes')),
+    );
+    if (!link.parked) return stopFirst();
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -720,15 +725,14 @@ class _FaultCodes extends StatelessWidget {
       ),
     );
     if (ok != true) return;
+    if (!link.parked) return stopFirst(); // drove off with the question open
     final done = await link.clearCodes();
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            done ? 'Fault codes cleared' : 'The car refused to clear',
-          ),
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          done ? 'Fault codes cleared' : 'The car refused to clear',
         ),
-      );
-    }
+      ),
+    );
   }
 }

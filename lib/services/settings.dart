@@ -566,7 +566,10 @@ class AppSettings extends ChangeNotifier {
   String exportJson() {
     final out = <String, Object?>{'_app': 'car_launcher', '_version': 1};
     for (final k in _prefs.getKeys()) {
-      if (k == 'wallpaperPath' || k == 'widgetIds') continue; // device-only
+      // Device-only.
+      if (const {'wallpaperPath', 'widgetIds', 'fuelQrPath'}.contains(k)) {
+        continue;
+      }
       out[k] = _prefs.get(k);
     }
     return const JsonEncoder.withIndent('  ').convert(out);
@@ -725,7 +728,10 @@ class AppSettings extends ChangeNotifier {
   }
 
   set wheelButtons(List<WheelButton> v) {
-    _prefs.setString('wheelButtons', jsonEncode([for (final b in v) b.toMap()]));
+    _prefs.setString(
+      'wheelButtons',
+      jsonEncode([for (final b in v) b.toMap()]),
+    );
     notifyListeners();
   }
 
@@ -969,6 +975,13 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Picture of the driver's fuel QR code, or null.
+  String? get fuelQrPath => _prefs.getString('fuelQrPath');
+  set fuelQrPath(String? v) {
+    v == null ? _prefs.remove('fuelQrPath') : _prefs.setString('fuelQrPath', v);
+    notifyListeners();
+  }
+
   // ---- Fuel range ----------------------------------------------------------
 
   /// Fuel tank size in litres (Aqua: 36 L).
@@ -1042,6 +1055,13 @@ class AppSettings extends ChangeNotifier {
   String get carYear => _prefs.getString('carYear') ?? '';
   set carYear(String v) {
     _prefs.setString('carYear', v.trim());
+    notifyListeners();
+  }
+
+  /// As typed, e.g. "1500 cc" or "1.5 L" (empty when not set).
+  String get engineSize => _prefs.getString('engineSize') ?? '';
+  set engineSize(String v) {
+    _prefs.setString('engineSize', v.trim());
     notifyListeners();
   }
 

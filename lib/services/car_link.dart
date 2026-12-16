@@ -195,6 +195,7 @@ class CarLink extends ChangeNotifier {
   /// Clears fault codes and turns the check-engine light off (mode 04).
   /// The light comes back if the fault is still there.
   Future<bool> clearCodes() async {
+    if (!parked) return false;
     if (AppSettings.instance.carLinkSource == CarLinkSource.simulate) {
       mil = false;
       dtcCount = 0;
@@ -221,6 +222,9 @@ class CarLink extends ChangeNotifier {
 
   /// Moving fast enough that an open door is dangerous.
   bool get moving => (speed ?? DriveTracker.instance.speedKmh) > 5;
+
+  /// Standing still by both the car's own speed and GPS.
+  bool get parked => (speed ?? 0) < 2 && DriveTracker.instance.speedKmh < 2;
 
   void start() {
     _sub ??= NativeBridge.car.listen(_onEvent, onError: (Object _) {});

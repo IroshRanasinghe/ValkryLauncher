@@ -7,6 +7,7 @@ import '../services/more_bridge.dart';
 import '../services/settings.dart';
 import '../services/trip_log.dart';
 import '../widgets/dash_card.dart';
+import 'fuel_qr_screen.dart';
 
 enum TripsTab { trips, fuel, costs, parked }
 
@@ -409,6 +410,19 @@ class _FuelTab extends StatelessWidget {
                 icon: const Icon(Icons.add_rounded),
                 label: const Text('Add fill-up'),
                 onPressed: () => showRefuelDialog(context),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  textStyle: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                icon: const Icon(Icons.qr_code_2_rounded),
+                label: const Text('Fuel QR code'),
+                onPressed: () => FuelQrScreen.open(context),
               ),
             ],
           ),

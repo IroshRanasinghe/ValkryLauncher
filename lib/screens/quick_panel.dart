@@ -9,6 +9,8 @@ import '../services/settings.dart';
 import '../services/trip_log.dart';
 import '../services/voice.dart';
 import '../widgets/dash_card.dart';
+import '../widgets/place_search.dart';
+import 'fuel_qr_screen.dart';
 import 'phone_screen.dart';
 import 'settings_screen.dart';
 import 'trips_screen.dart';
@@ -268,6 +270,11 @@ class _QuickPanelState extends State<QuickPanel> with WidgetsBindingObserver {
                           More.navigate(s.workAddress, package: navPkg);
                         }
                       }),
+                      _Shortcut(Icons.search_rounded, 'Find a place', () {
+                        final ctx = Navigator.of(context).context;
+                        Navigator.pop(context);
+                        searchPlace(ctx);
+                      }),
                       _Shortcut(Icons.local_parking_rounded, 'Parked car', () {
                         if (parked == null) {
                           _open(const TripsScreen(tab: TripsTab.parked));
@@ -317,6 +324,11 @@ class _QuickPanelState extends State<QuickPanel> with WidgetsBindingObserver {
                         Icons.route_rounded,
                         'Trips & fuel',
                         () => _open(const TripsScreen()),
+                      ),
+                      _Shortcut(
+                        Icons.qr_code_2_rounded,
+                        'Fuel QR',
+                        () => _open(const FuelQrScreen()),
                       ),
                       _Shortcut(
                         Icons.settings_rounded,

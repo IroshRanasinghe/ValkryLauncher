@@ -101,6 +101,7 @@ class _StartSplashState extends State<StartSplash>
     final name = s.userName;
     final details = [
       s.carYear,
+      s.engineSize,
       s.carPlate,
     ].where((p) => p.isNotEmpty).join('   ·   ');
     return GestureDetector(

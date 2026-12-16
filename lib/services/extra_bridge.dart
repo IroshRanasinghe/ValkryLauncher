@@ -156,6 +156,9 @@ class Extra {
   /// Copies a picked car photo into the app and returns its path.
   static Future<String?> pickCarImage() => _call<String>('pickCarImage');
 
+  /// Copies a picked fuel QR picture into the app and returns its path.
+  static Future<String?> pickFuelQr() => _call<String>('pickFuelQr');
+
   static Future<bool> deleteFile(String path) async =>
       await _call<bool>('deleteFile', {'path': path}) ?? false;
 

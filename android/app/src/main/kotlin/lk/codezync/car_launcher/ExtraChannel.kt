@@ -197,9 +197,13 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
             "widgetLabel" -> result.success(widgets.label(call.argument<Int>("id")!!))
 
             // Wallpaper: copy a picked image into the app's files
-            "pickWallpaper", "pickCarImage" -> {
+            "pickWallpaper", "pickCarImage", "pickFuelQr" -> {
                 // Each kind keeps only its latest picture.
-                val prefix = if (call.method == "pickCarImage") "car_" else "wallpaper_"
+                val prefix = when (call.method) {
+                    "pickCarImage" -> "car_"
+                    "pickFuelQr" -> "fuelqr_"
+                    else -> "wallpaper_"
+                }
                 val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
                 startForResult(i) { code, data ->
