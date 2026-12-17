@@ -1376,10 +1376,19 @@ class _CarPage extends StatelessWidget {
           SettingsSwitch(
             title: 'Show when the car starts',
             subtitle:
-                'Your car drives in with its lights on, then the brand, '
-                'model and a greeting. Tap it to skip.',
+                'Your car, its brand and model, and a greeting. '
+                'Tap it to skip.',
             value: s.startSplash,
             onChanged: (v) => s.startSplash = v,
+          ),
+          SettingsRow(
+            title: 'Style',
+            child: SettingsPills<SplashStyle>(
+              values: SplashStyle.values,
+              selected: s.splashStyle,
+              label: (v) => v.label,
+              onSelect: (v) => s.splashStyle = v,
+            ),
           ),
           SettingsRow(
             title: 'Show for',

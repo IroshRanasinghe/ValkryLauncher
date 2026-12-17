@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -6,9 +7,11 @@ import '../services/app_nav.dart';
 import '../services/settings.dart';
 import '../widgets/car_view.dart';
 import '../widgets/dash_card.dart';
+import 'splash_gauge.dart';
+import 'splash_headlights.dart';
 
-/// Welcome screen shown when the car starts: the car drives in, lights
-/// come on, then the brand, model and a greeting. Tap anywhere to skip.
+/// Welcome screen shown when the car starts, in the chosen [SplashStyle].
+/// Tap anywhere to skip.
 class StartSplash extends StatefulWidget {
   const StartSplash({super.key, this.seconds});
 
@@ -90,177 +93,343 @@ class _StartSplashState extends State<StartSplash>
     curve: Interval(from, to, curve: curve),
   );
 
+  static const _night = Color(0xFF05070B);
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: _done,
+    child: Scaffold(
+      backgroundColor: _night,
+      body: switch (AppSettings.instance.splashStyle) {
+        SplashStyle.headlights => SplashHeadlights(animation: _a),
+        SplashStyle.ignition => SplashGauge(animation: _a),
+        SplashStyle.showroom => _showroom(),
+      },
+    ),
+  );
+
+  /// The car rolls in to the middle of a dark, glossy floor, its lights come
+  /// on, and the model name lights up behind it, then a greeting.
+  Widget _showroom() {
     final s = AppSettings.instance;
-    final t = Theme.of(context).textTheme;
     final drive = _part(0.0, 0.45);
-    final lights = _part(0.35, 0.55, Curves.easeIn);
-    final brand = _part(0.45, 0.65);
+    final nod = _part(0.25, 0.55, Curves.linear);
+    final lights = _part(0.4, 0.52, Curves.easeIn);
+    final brand = _part(0.42, 0.65);
     final hello = _part(0.6, 0.8);
-    final name = s.userName;
+    final greeting = greetingFor(DateTime.now());
     final details = [
       s.carYear,
       s.engineSize,
       s.carPlate,
     ].where((p) => p.isNotEmpty).join('   ·   ');
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _done,
-      child: Scaffold(
-        backgroundColor: const Color(0xFF05070B),
-        body: AnimatedBuilder(
+    return LayoutBuilder(
+      builder: (context, box) {
+        final w = box.maxWidth, h = box.maxHeight;
+        final hasCar = s.hasCarPicture;
+        // Only the built-in car is known to face right, with its
+        // headlight in a fixed place.
+        final builtIn = s.carImagePath == null && s.carPhoto != null;
+        final k = (math.min(w / 1000, h / 480)).clamp(0.7, 1.7);
+        final floor = h * 0.76;
+        final carW = math.min(math.min(w * 0.64, h * 0.43 * 2.53), 1200.0);
+        final carH = carW / 2.53;
+        final carLeft = (w - carW) / 2;
+        final travel = carLeft + carW; // from just off the left edge
+        final wordTop = hasCar ? h * 0.13 : h * 0.24;
+        final wordBottom = hasCar ? floor - carH * 0.84 : h * 0.62;
+        return AnimatedBuilder(
           animation: _a,
-          builder: (context, _) => Stack(
-            children: [
-              // Soft accent glow on the floor.
-              Positioned.fill(
-                child: Opacity(
-                  opacity: lights.value,
+          builder: (context, _) {
+            final dx = -travel * (1 - drive.value);
+            final car = CarView(
+              color: s.carColor,
+              night: true,
+              motion: drive.value < 1 || nod.value < 1
+                  ? CarMotion(
+                      // The tyre is 90 px on the 1200 px wide picture.
+                      wheelAngle: dx / (carW * 90 / 1200),
+                      // The nose dips as it brakes.
+                      pitch: 0.012 * math.sin(math.pi * nod.value),
+                    )
+                  : CarMotion.still,
+            );
+            Widget rise(double v, Widget child) => Opacity(
+              opacity: v,
+              child: Transform.translate(
+                offset: Offset(0, 16 * (1 - v)),
+                child: child,
+              ),
+            );
+            return Stack(
+              clipBehavior: Clip.hardEdge,
+              children: [
+                // The wall behind the car, lit from the floor.
+                Positioned.fill(
+                  bottom: h - floor,
+                  child: Opacity(
+                    opacity: lights.value,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: Alignment.bottomCenter,
+                          radius: 1.1,
+                          colors: [
+                            accent.withValues(alpha: 0.34),
+                            accent.withValues(alpha: 0.08),
+                            Colors.transparent,
+                          ],
+                          stops: const [0, 0.5, 1],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (s.carBrand.isNotEmpty)
+                  Positioned(
+                    left: 24,
+                    right: 24,
+                    top: h * 0.06,
+                    child: rise(
+                      brand.value,
+                      Text(
+                        s.carBrand.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: accent,
+                          fontSize: 20 * k,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 12 * k,
+                        ),
+                      ),
+                    ),
+                  ),
+                // The model name, as big as fits, partly behind the car.
+                Positioned(
+                  left: w * 0.06,
+                  right: w * 0.06,
+                  top: wordTop,
+                  height: wordBottom - wordTop,
+                  child: Opacity(
+                    opacity: brand.value,
+                    child: Transform.scale(
+                      scale: 1.08 - 0.08 * brand.value,
+                      child: ShaderMask(
+                        shaderCallback: (r) => const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Colors.white, Color(0x66FFFFFF)],
+                        ).createShader(r),
+                        child: FittedBox(
+                          child: Text(
+                            (s.carModelName.isEmpty ? 'My car' : s.carModelName)
+                                .toUpperCase(),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 200,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 8,
+                              height: 1,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (hasCar) ...[
+                  // Its reflection, fading into the floor.
+                  Positioned(
+                    left: carLeft + dx,
+                    top: floor,
+                    width: carW,
+                    height: carH,
+                    child: Transform.flip(
+                      flipY: true,
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: car,
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: floor,
+                    bottom: 0,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [_night.withValues(alpha: 0.7), _night],
+                          stops: const [0, 0.55],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                // The edge of the floor, drawn out from the middle.
+                Positioned(
+                  left: w * 0.5 * (1 - lights.value),
+                  right: w * 0.5 * (1 - lights.value),
+                  top: floor - 1,
+                  height: 2,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        center: const Alignment(0, 0.55),
-                        radius: 0.9,
+                      gradient: LinearGradient(
                         colors: [
-                          accent.withValues(alpha: 0.28),
+                          Colors.transparent,
+                          accent,
                           Colors.transparent,
                         ],
                       ),
                     ),
                   ),
                 ),
-              ),
-              Row(
-                children: [
-                  // Brand, model and greeting.
-                  Expanded(
-                    flex: 5,
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 64),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Opacity(
-                            opacity: brand.value,
-                            child: Transform.translate(
-                              offset: Offset(0, 24 * (1 - brand.value)),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  if (s.carBrand.isNotEmpty)
-                                    Text(
-                                      s.carBrand.toUpperCase(),
-                                      style: TextStyle(
-                                        color: accent,
-                                        fontSize: 26,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 10,
-                                      ),
-                                    ),
-                                  const SizedBox(height: 4),
-                                  FittedBox(
-                                    child: Text(
-                                      s.carModelName.isEmpty
-                                          ? 'My car'
-                                          : s.carModelName,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 96,
-                                        fontWeight: FontWeight.w800,
-                                        height: 1,
-                                      ),
-                                    ),
-                                  ),
-                                  if (details.isNotEmpty) ...[
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      details,
-                                      style: const TextStyle(
-                                        color: Colors.white54,
-                                        fontSize: 22,
-                                        letterSpacing: 2,
-                                      ),
-                                    ),
-                                  ],
-                                ],
+                if (hasCar)
+                  Positioned(
+                    left: carLeft + dx,
+                    top: floor - carH,
+                    width: carW,
+                    height: carH,
+                    child: Align(alignment: Alignment.bottomCenter, child: car),
+                  ),
+                if (builtIn)
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: _BeamPainter(
+                        lamp: Offset(
+                          carLeft + dx + carW * 0.93,
+                          floor - carH * 0.5,
+                        ),
+                        floor: floor,
+                        strength: lights.value,
+                      ),
+                    ),
+                  ),
+                Positioned(
+                  left: 48 * k,
+                  right: 48 * k,
+                  bottom: h * 0.06,
+                  child: rise(
+                    hello.value,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                s.userName.isEmpty
+                                    ? '$greeting!'
+                                    : '$greeting, ${s.userName}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 26 * k,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
+                              Text(
+                                'Drive safe.',
+                                style: TextStyle(
+                                  color: Colors.white60,
+                                  fontSize: 18 * k,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 36),
-                          Opacity(
-                            opacity: hello.value,
-                            child: Transform.translate(
-                              offset: Offset(0, 16 * (1 - hello.value)),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    name.isEmpty
-                                        ? '${greetingFor(DateTime.now())}!'
-                                        : '${greetingFor(DateTime.now())}, $name',
-                                    style: t.headlineMedium?.copyWith(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    'Drive safe.',
-                                    style: t.titleLarge?.copyWith(
-                                      color: Colors.white60,
-                                    ),
-                                  ),
-                                ],
+                        ),
+                        if (details.isNotEmpty) ...[
+                          const SizedBox(width: 24),
+                          Flexible(
+                            child: Text(
+                              details,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white60,
+                                fontSize: 18 * k,
+                                letterSpacing: 1.5,
                               ),
                             ),
                           ),
                         ],
-                      ),
+                      ],
                     ),
-                  ),
-                  // The car drives forward into place (it faces right).
-                  if (s.hasCarPicture)
-                    Expanded(
-                      flex: 6,
-                      child: Transform.translate(
-                        offset: Offset(-360 * (1 - drive.value), 0),
-                        child: Opacity(
-                          opacity: drive.value.clamp(0, 1),
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 40),
-                            child: Center(
-                              child: CarView(
-                                color: s.carColor,
-                                night: lights.value > 0.5,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              // Progress line at the bottom.
-              Positioned(
-                left: 64,
-                right: 64,
-                bottom: 40,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(2),
-                  child: LinearProgressIndicator(
-                    value: _a.value,
-                    minHeight: 3,
-                    color: accent,
-                    backgroundColor: Colors.white10,
                   ),
                 ),
-              ),
-            ],
-          ),
-        ),
-      ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
+}
+
+/// Headlight glow and the beam it throws ahead of the car, down to the floor.
+class _BeamPainter extends CustomPainter {
+  const _BeamPainter({
+    required this.lamp,
+    required this.floor,
+    required this.strength,
+  });
+
+  final Offset lamp;
+  final double floor;
+
+  /// 0 is off, 1 fully on.
+  final double strength;
+
+  static const _light = Color(0xFFFFF1D6);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (strength <= 0) return;
+    final reach = size.width - lamp.dx;
+    final beam = Path()
+      ..moveTo(lamp.dx, lamp.dy - 3)
+      ..lineTo(size.width + 60, lamp.dy - reach * 0.06)
+      ..lineTo(size.width + 60, floor)
+      ..lineTo(lamp.dx + reach * 0.6, floor)
+      ..lineTo(lamp.dx, lamp.dy + 3)
+      ..close();
+    canvas.drawPath(
+      beam,
+      Paint()
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16)
+        ..shader = LinearGradient(
+          colors: [
+            _light.withValues(alpha: 0.38 * strength),
+            _light.withValues(alpha: 0),
+          ],
+        ).createShader(Rect.fromLTRB(lamp.dx, 0, size.width, floor)),
+    );
+    final r = reach * 0.22;
+    canvas.drawCircle(
+      lamp,
+      r,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0.9 * strength),
+            _light.withValues(alpha: 0.25 * strength),
+            _light.withValues(alpha: 0),
+          ],
+          stops: const [0, 0.2, 1],
+        ).createShader(Rect.fromCircle(center: lamp, radius: r)),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BeamPainter old) =>
+      old.lamp != lamp || old.floor != floor || old.strength != strength;
 }

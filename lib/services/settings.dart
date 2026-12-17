@@ -50,6 +50,16 @@ enum AccentChoice {
   final Color? color;
 }
 
+/// The look of the welcome screen when the car starts.
+enum SplashStyle {
+  headlights('Headlights'),
+  ignition('Ignition'),
+  showroom('Showroom');
+
+  const SplashStyle(this.label);
+  final String label;
+}
+
 enum DockStyle { appIcons, lineIcons }
 
 /// How much the car on screen moves: braking dive, pull-away squat and road
@@ -1263,6 +1273,15 @@ class AppSettings extends ChangeNotifier {
   void applyFullScreen() => SystemChrome.setEnabledSystemUIMode(
     fullScreen ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
   );
+
+  /// The look of the welcome screen.
+  SplashStyle get splashStyle =>
+      SplashStyle.values.asNameMap()[_prefs.getString('splashStyle')] ??
+      SplashStyle.headlights;
+  set splashStyle(SplashStyle v) {
+    _prefs.setString('splashStyle', v.name);
+    notifyListeners();
+  }
 
   /// Show the welcome screen each time the car starts.
   bool get startSplash => _prefs.getBool('startSplash') ?? true;

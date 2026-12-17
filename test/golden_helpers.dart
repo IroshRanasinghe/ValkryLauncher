@@ -183,6 +183,7 @@ Future<void> shoot(
   Future<void> Function()? before,
   String? settingsSection,
   List<Object> apps = const [],
+  Size? size,
 }) async {
   SharedPreferences.setMockInitialValues({
     'flutter.setupSeen': true,
@@ -207,8 +208,8 @@ Future<void> shoot(
 
   if (before != null) await before();
 
-  tester.view.physicalSize = const Size(3088, 1440);
-  tester.view.devicePixelRatio = 3;
+  tester.view.physicalSize = size ?? const Size(3088, 1440);
+  tester.view.devicePixelRatio = size == null ? 3 : 1;
   ThemeData theme(Brightness b) => ThemeData(
     useMaterial3: true,
     fontFamily: 'Roboto',

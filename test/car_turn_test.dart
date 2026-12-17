@@ -169,11 +169,27 @@ void main() {
     });
   });
 
+  testWidgets('the headlights welcome screen shows the front if it can', (
+    t,
+  ) async {
+    for (final (paint, picture) in [
+      ('grey', 'grey_front.webp'),
+      ('red', 'red.webp'),
+    ]) {
+      await load({'carPhoto': paint, 'splashStyle': 'headlights'});
+      await t.pumpWidget(const MaterialApp(home: StartSplash(seconds: 3)));
+      await t.pump(const Duration(milliseconds: 1500));
+      expect(aqua(picture), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('the welcome screen keeps the right side', (t) async {
-    await load({'carPhoto': 'grey', 'carAngle': 90});
+    await load({'carPhoto': 'grey', 'carAngle': 90, 'splashStyle': 'showroom'});
     await t.pumpWidget(const MaterialApp(home: StartSplash(seconds: 3)));
     await t.pump(const Duration(milliseconds: 500));
-    expect(aqua('grey.webp'), findsOneWidget);
+    // More than one: the car is drawn in layers, with a reflection.
+    expect(aqua('grey.webp'), findsWidgets);
     expect(aqua('grey_front.webp'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
