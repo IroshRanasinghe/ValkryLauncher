@@ -122,7 +122,7 @@ class _CalmWeather extends StatelessWidget {
       listenable: w,
       builder: (context, _) {
         final t = Theme.of(context).textTheme;
-        final (icon, label) = w.condition;
+        final icon = w.condition.$1;
         return Align(
           alignment: Alignment.centerRight,
           child: Row(
@@ -135,7 +135,14 @@ class _CalmWeather extends StatelessWidget {
                 style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w600),
               ),
               const SizedBox(width: 10),
-              Text(label, style: t.titleMedium),
+              Flexible(
+                child: Text(
+                  w.conditionAndPlace,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.titleMedium,
+                ),
+              ),
             ],
           ),
         );

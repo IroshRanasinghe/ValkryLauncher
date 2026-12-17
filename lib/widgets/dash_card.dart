@@ -85,13 +85,16 @@ class DashCard extends StatelessWidget {
 }
 
 class CardLabel extends StatelessWidget {
-  const CardLabel(this.text, {super.key});
+  const CardLabel(this.text, {super.key, this.maxLines});
 
   final String text;
+  final int? maxLines;
 
   @override
   Widget build(BuildContext context) => Text(
     text.toUpperCase(),
+    maxLines: maxLines,
+    overflow: maxLines == null ? null : TextOverflow.ellipsis,
     style: Theme.of(context).textTheme.labelSmall?.copyWith(
       letterSpacing: 1.6,
       fontWeight: FontWeight.w700,

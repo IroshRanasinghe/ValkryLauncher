@@ -754,7 +754,7 @@ class WeatherCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const CardLabel('Weather'),
+                CardLabel(w.place ?? 'Weather', maxLines: 1),
                 const SizedBox(height: 4),
                 Row(
                   children: [
@@ -788,10 +788,24 @@ class WeatherCard extends StatelessWidget {
               Row(
                 children: [
                   const CardLabel('Weather'),
-                  const Spacer(),
-                  Icon(Icons.near_me_rounded, size: 14, color: muted),
-                  const SizedBox(width: 4),
-                  Text('Here', style: t.labelMedium?.copyWith(color: muted)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Icon(Icons.near_me_rounded, size: 14, color: muted),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            w.place ?? 'Here',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: t.labelMedium?.copyWith(color: muted),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 6),

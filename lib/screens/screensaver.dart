@@ -94,6 +94,7 @@ class _ScreensaverState extends State<Screensaver> {
                 [
                   DateFormat('EEEE, d MMMM').format(_now),
                   if (w.temp != null) '${w.temp!.round()}°',
+                  if (w.temp != null) ?w.place,
                 ].join('   ·   '),
                 style: TextStyle(
                   color: accent,

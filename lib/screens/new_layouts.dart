@@ -180,7 +180,7 @@ class _StatTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          CardLabel(label),
+          CardLabel(label, maxLines: 1),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -458,7 +458,7 @@ class WeatherTile extends StatelessWidget {
       builder: (context, _) {
         final (icon, label) = w.condition;
         return _StatTile(
-          label: 'Weather',
+          label: w.place ?? 'Weather',
           value: w.temp == null ? '--°' : '${w.temp!.round()}°',
           sub: label,
           icon: icon,
@@ -755,7 +755,7 @@ class _BigWeather extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const CardLabel('Weather'),
+              CardLabel(w.place ?? 'Weather', maxLines: 1),
               Icon(icon, color: accent, size: 54),
               FittedBox(
                 fit: BoxFit.scaleDown,

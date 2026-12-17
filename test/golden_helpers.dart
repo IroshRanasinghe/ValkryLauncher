@@ -210,7 +210,23 @@ Future<void> shoot(
     ..temp = 29
     ..high = 31
     ..low = 24
-    ..code = 3;
+    ..code = 3
+    ..hours = [
+      for (final (i, (temp, code)) in const [
+        (29.0, 3),
+        (28.0, 3),
+        (27.0, 61),
+        (26.0, 61),
+        (26.0, 0),
+      ].indexed)
+        HourWeather(
+          DateTime.now()
+              .copyWith(minute: 0, second: 0, millisecond: 0, microsecond: 0)
+              .add(Duration(hours: i)),
+          temp,
+          code,
+        ),
+    ];
 
   if (before != null) await before();
 

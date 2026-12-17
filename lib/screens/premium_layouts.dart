@@ -79,7 +79,7 @@ class _WeatherLine extends StatelessWidget {
       listenable: w,
       builder: (context, _) {
         final t = Theme.of(context).textTheme;
-        final (icon, label) = w.condition;
+        final icon = w.condition.$1;
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -90,7 +90,15 @@ class _WeatherLine extends StatelessWidget {
               style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(width: 8),
-            Text(label, style: t.titleSmall),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 260),
+              child: Text(
+                w.conditionAndPlace,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: t.titleSmall,
+              ),
+            ),
           ],
         );
       },
