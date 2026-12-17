@@ -243,6 +243,7 @@ class MusicService : Service() {
         playWhenReady = play
         val p = MediaPlayer()
         player = p
+        p.audioSessionId = soundId
         p.setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -276,10 +277,30 @@ class MusicService : Service() {
         }
     }
 
+    /**
+     * One for all songs: a new one for every song left its equaliser behind
+     * each time, until Android had no memory left for effects.
+     */
+    private val soundId by lazy { audio.generateAudioSessionId() }
+    private var announced = false
+
     private fun announceSession(id: Int) {
-        AudioFx.open(id)
+        AudioFx.open(id) // again, as other players may have pushed it out
+        if (announced) return
+        announced = true
+        tellSession(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION, id)
+    }
+
+    private fun closeSession() {
+        if (!announced) return
+        announced = false
+        AudioFx.close(soundId)
+        tellSession(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION, soundId)
+    }
+
+    private fun tellSession(action: String, id: Int) {
         sendBroadcast(
-            Intent(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
+            Intent(action)
                 .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, id)
                 .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
                 .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
@@ -349,6 +370,7 @@ class MusicService : Service() {
         player?.release()
         player = null
         prepared = false
+        closeSession()
         focus?.let { audio.abandonAudioFocusRequest(it) }
         session.isActive = false
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -358,6 +380,7 @@ class MusicService : Service() {
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
         player?.release()
+        closeSession()
         session.release()
         instance = null
         super.onDestroy()

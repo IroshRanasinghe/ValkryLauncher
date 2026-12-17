@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.media.audiofx.Visualizer
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import io.flutter.plugin.common.EventChannel
 import kotlin.math.hypot
 import kotlin.math.log10
@@ -27,7 +28,10 @@ class SoundBars(private val context: Context) : EventChannel.StreamHandler {
     private var vis: Visualizer? = null
     private var session = -1
 
-    /** Every song of the own player gets a new session: follow it. */
+    /** After Android refused, when to ask again. */
+    private var again = 0L
+
+    /** The own player and the other apps have different sessions: follow them. */
     private val follow = object : Runnable {
         override fun run() {
             attach()
@@ -57,11 +61,12 @@ class SoundBars(private val context: Context) : EventChannel.StreamHandler {
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
         // The own player's sound when it plays, otherwise everything.
         val want = MusicService.instance?.soundSession ?: 0
-        if (want == session) return
+        if (want == session && (vis != null || SystemClock.elapsedRealtime() < again)) return
         release()
         session = want
         try {
-            vis = Visualizer(want).apply {
+            vis = Visualizer(want)
+            vis?.apply {
                 enabled = false
                 captureSize = Visualizer.getCaptureSizeRange()[1].coerceAtMost(1024)
                 setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
@@ -74,7 +79,10 @@ class SoundBars(private val context: Context) : EventChannel.StreamHandler {
                 enabled = true
             }
         } catch (_: Throwable) {
-            vis = null // not offered by this unit; tried again for the next song
+            // Not offered by this unit, or no memory for effects right now.
+            release()
+            session = want
+            again = SystemClock.elapsedRealtime() + 5000
         }
     }
 

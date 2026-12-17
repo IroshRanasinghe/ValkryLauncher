@@ -17,7 +17,20 @@ import android.media.audiofx.LoudnessEnhancer
 object AudioFx {
     private class Fx(val eq: Equalizer?, val bass: BassBoost?, val loud: LoudnessEnhancer?)
 
-    private val sessions = HashMap<Int, Fx>()
+    /** In the order they were opened. */
+    private val sessions = LinkedHashMap<Int, Fx>()
+
+    /**
+     * Android has 512 KB for the effects of all apps together, and one set
+     * takes about 50. Players that never say they closed a session must not
+     * use it all up, or there is none left for the moving bars.
+     */
+    private const val MOST = 4
+
+    /** The sessions to let go before one more is opened: the oldest, but never the output mix (0). */
+    internal fun surplus(open: Collection<Int>, most: Int = MOST): List<Int> =
+        open.filter { it != 0 }.take((open.size + 1 - most).coerceAtLeast(0))
+
     private var prefs: SharedPreferences? = null
 
     fun init(ctx: Context) {
@@ -31,6 +44,7 @@ object AudioFx {
     @Synchronized
     fun open(session: Int) {
         if (sessions.containsKey(session)) return
+        surplus(sessions.keys).forEach { close(it) }
         val fx = Fx(
             eq = try { Equalizer(0, session) } catch (e: Throwable) { null },
             bass = try { BassBoost(0, session) } catch (e: Throwable) { null },
