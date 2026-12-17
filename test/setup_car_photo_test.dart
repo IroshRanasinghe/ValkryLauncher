@@ -50,6 +50,10 @@ void main() {
       const MaterialApp(debugShowCheckedModeBanner: false, home: SetupScreen()),
     );
     await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Add your car').first);
+    await t.pump();
+    await t.tap(find.text('Add your car').first);
+    await t.pumpAndSettle();
   }
 
   Future<void> press(WidgetTester t, String label) async {

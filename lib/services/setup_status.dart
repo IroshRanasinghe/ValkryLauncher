@@ -5,7 +5,23 @@ import 'headlights.dart';
 import 'native_bridge.dart';
 import 'settings.dart';
 
-enum SetupStep { home, location, music, car, headlights }
+enum SetupStep {
+  home,
+  location,
+  music,
+  headlights,
+  car(optional: true);
+
+  const SetupStep({this.optional = false});
+
+  /// Setup is finished without it.
+  final bool optional;
+
+  static final required = [
+    for (final s in values)
+      if (!s.optional) s,
+  ];
+}
 
 /// Which first-run steps are done. Re-checked whenever the app comes back to
 /// the front, because most steps are finished in Android's own settings.
@@ -37,11 +53,11 @@ class SetupStatus extends ChangeNotifier {
       AppSettings.instance.lightSignal != null ||
       Headlights.instance.on != null;
 
-  int get remaining => _done.values.where((d) => !d).length;
+  int get remaining => SetupStep.required.where((s) => !_done[s]!).length;
   bool get allDone => remaining == 0;
 
   SetupStep? get firstOpen =>
-      SetupStep.values.where((s) => !_done[s]!).firstOrNull;
+      SetupStep.required.where((s) => !_done[s]!).firstOrNull;
 
   Future<void> refresh() async {
     final perm = await Geolocator.checkPermission();
@@ -54,7 +70,8 @@ class SetupStatus extends ChangeNotifier {
     _done[SetupStep.home] = await NativeBridge.isDefaultHome();
     _done[SetupStep.location] = granted && gpsOn;
     _done[SetupStep.music] = await NativeBridge.hasNotificationAccess();
-    _done[SetupStep.car] = AppSettings.instance.setupCarDone;
+    _done[SetupStep.car] =
+        AppSettings.instance.setupCarDone || AppSettings.instance.hasCarPicture;
     // Learnt, already known from the car link, or looked for without luck.
     _done[SetupStep.headlights] =
         lightsKnown || AppSettings.instance.setupNoLightSignal;

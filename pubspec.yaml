@@ -69,6 +69,7 @@ flutter:
 
   # Realistic car renders: assets/cars/<model>/<rrggbb>.png
   assets:
+    - assets/cars/cars.json
     - assets/cars/sedan/
     - assets/cars/aqua_photo/
     - assets/cars/aqua_photo/grey_turn/

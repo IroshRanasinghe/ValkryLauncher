@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/app_nav.dart';
+import '../services/buyer_car.dart';
+import '../services/car_list.dart';
 import '../services/drive_notices.dart';
 import '../services/extra_bridge.dart';
 import '../services/licence.dart';
@@ -57,7 +59,8 @@ class _LicenceScreenState extends State<LicenceScreen> {
     super.dispose();
   }
 
-  Future<void> _unlock() async {
+  /// [car]: the buyer's car, when the key came with one.
+  Future<void> _unlock([BuyerCar? car]) async {
     if (_busy) return;
     final typed = cleanCode(_key.text);
     if (typed.length != licenceKeyLength) {
@@ -70,6 +73,12 @@ class _LicenceScreenState extends State<LicenceScreen> {
     }
     _busy = true;
     final ok = await Licence.instance.enter(typed);
+    // Before anything else: the key may already have closed this screen.
+    if (ok && car != null) {
+      try {
+        await useBuyerCar(car);
+      } catch (_) {} // only a picture: the key still counts
+    }
     _busy = false;
     if (!mounted) return;
     if (!ok) {
@@ -90,7 +99,8 @@ class _LicenceScreenState extends State<LicenceScreen> {
   Future<void> _use(Future<String?> source) async {
     final text = await source;
     if (!mounted || text == null) return;
-    final typed = cleanCode(text);
+    final file = LicenceFile.read(text);
+    final typed = cleanCode(file.key);
     // No more than the box can hold: this may be any file at all.
     _key.text = typed.length == licenceKeyLength ? groupCode(typed) : '';
     if (typed.length != licenceKeyLength) {
@@ -100,7 +110,7 @@ class _LicenceScreenState extends State<LicenceScreen> {
       return;
     }
     setState(() => _error = null);
-    await _unlock();
+    await _unlock(file.car);
   }
 
   Future<String?> _clipboard() async =>
