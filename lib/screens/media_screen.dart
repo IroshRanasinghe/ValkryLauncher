@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../services/native_bridge.dart';
 import '../widgets/sound_bars.dart';
+import '../services/radio_service.dart';
 import '../widgets/dash_card.dart';
 import '../widgets/home_cards.dart';
+import '../widgets/station_logo.dart';
 import 'equalizer_panel.dart';
 import 'music_tab.dart';
 import 'radio_tab.dart';
@@ -96,7 +98,10 @@ class _MediaScreenState extends State<MediaScreen> {
                   ),
                 },
               ),
-              if (_tab != MediaTab.eq) ...[
+              // Typing a station's name leaves little room on a low screen.
+              if (_tab != MediaTab.eq &&
+                  !(_tab == MediaTab.radio &&
+                      MediaQuery.viewInsetsOf(context).bottom > 0)) ...[
                 const SizedBox(height: 12),
                 const _NowPlayingBar(),
               ],
@@ -118,10 +123,17 @@ class _NowPlayingBar extends StatelessWidget {
     builder: (context, snap) {
       final np = snap.data;
       if (np == null || !np.active) return const SizedBox.shrink();
+      final logo =
+          RadioService.logoFor(np.title) ??
+          (np.artist == RadioService.artist ? '' : null); // its initials
       return DashCard(
         padding: 12,
         child: Row(
           children: [
+            if (logo != null) ...[
+              StationLogo(np.title, logo, size: 48),
+              const SizedBox(width: 12),
+            ],
             const SoundBars.small(),
             const SizedBox(width: 12),
             Expanded(

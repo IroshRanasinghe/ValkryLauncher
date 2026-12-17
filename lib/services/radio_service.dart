@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'extra_bridge.dart';
+import 'native_bridge.dart';
 import 'settings.dart';
 
 class Station {
@@ -40,12 +41,19 @@ class Station {
     'country': country,
   };
 
-  PlayItem get playItem => PlayItem(name, 'Internet radio', url, stream: true);
+  PlayItem get playItem =>
+      PlayItem(name, RadioService.artist, url, stream: true);
 }
 
 /// Internet radio stations from the free radio-browser.info directory.
 class RadioService {
   RadioService._();
+
+  /// What our player gives as the artist of a station.
+  static const artist = 'Internet radio';
+
+  /// Tests put their own here.
+  static http.Client client = http.Client();
 
   static const _host = 'https://de1.api.radio-browser.info';
 
@@ -65,7 +73,7 @@ class RadioService {
     final uri = Uri.parse(
       '$_host/json/stations/search',
     ).replace(queryParameters: q);
-    final r = await http
+    final r = await client
         .get(uri, headers: {'User-Agent': 'CarLauncher/1.0'})
         .timeout(const Duration(seconds: 12));
     if (r.statusCode != 200) {
@@ -105,6 +113,15 @@ class RadioService {
       if (s.name == title && s.favicon.startsWith('http')) return s.favicon;
     }
     return null;
+  }
+
+  /// Whether [s] is what's playing. Our player only tells the name, and the
+  /// directory lists some names twice: then it's the one that was tapped.
+  static bool isCurrent(Station s, NowPlaying? np) {
+    if (np == null || !np.active || np.title != s.name) return false;
+    if (np.duration > Duration.zero) return false; // a song of that name
+    final last = _lastPlayed;
+    return last == null || last.name != s.name || last.url == s.url;
   }
 
   /// Plays [station]; next/previous step through the favourites, also from a
