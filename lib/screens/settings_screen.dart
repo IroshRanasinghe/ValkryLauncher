@@ -1449,12 +1449,7 @@ class _CarPageState extends State<_CarPage> {
                     s.carImagePath == null ? 'Choose a photo' : 'Change photo',
                     style: const TextStyle(fontSize: 17),
                   ),
-                  onPressed: () async {
-                    final path = await Extra.pickCarImage();
-                    if (path == null) return;
-                    s.carImagePath = path;
-                    if (context.mounted) await SetWheelsPage.open(context);
-                  },
+                  onPressed: () => chooseCarPhoto(context),
                 ),
                 if (s.carImagePath != null) ...[
                   OutlinedButton.icon(
@@ -1486,34 +1481,7 @@ class _CarPageState extends State<_CarPage> {
                       'Remove photo',
                       style: TextStyle(fontSize: 17),
                     ),
-                    onPressed: () async {
-                      final ok = await showDialog<bool>(
-                        context: context,
-                        builder: (d) => AlertDialog(
-                          title: const Text('Remove your car photo?'),
-                          content: const Text(
-                            'The built-in picture you chose (if any) comes back. '
-                            'The photo is deleted from the launcher (the original '
-                            'stays wherever you picked it from).',
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(d, false),
-                              child: const Text('Cancel'),
-                            ),
-                            FilledButton(
-                              onPressed: () => Navigator.pop(d, true),
-                              child: const Text('Remove'),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (ok != true) return;
-                      final path = s.carImagePath!;
-                      s.carImagePath = null;
-                      s.carImageFlip = false;
-                      await Extra.deleteFile(path);
-                    },
+                    onPressed: () => removeCarPhoto(context),
                   ),
                 ],
               ],

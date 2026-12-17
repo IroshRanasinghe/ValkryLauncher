@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -9,6 +11,7 @@ import '../services/settings.dart';
 import '../services/setup_status.dart';
 import '../widgets/car_view.dart';
 import '../widgets/dash_card.dart';
+import 'set_wheels_page.dart';
 import 'settings_sheet.dart';
 
 const _done = Color(0xFF3DDC84);
@@ -794,48 +797,94 @@ class _CarPicker extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     return ListenableBuilder(
       listenable: s,
-      builder: (context, _) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
+      builder: (context, _) => LayoutBuilder(
+        builder: (context, box) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const CarModelPicker(),
-                const SizedBox(height: 12),
-                if (s.carPhoto != null) const AquaPaintPicker(),
-                const SizedBox(height: 16),
-                Text('Theme', style: t.titleSmall),
-                const SizedBox(height: 8),
-                SegmentedButton<ThemeChoice>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: ThemeChoice.auto, label: Text('Auto')),
-                    ButtonSegment(
-                      value: ThemeChoice.followCar,
-                      label: Text('Follow car'),
-                    ),
-                    ButtonSegment(value: ThemeChoice.day, label: Text('Day')),
-                    ButtonSegment(
-                      value: ThemeChoice.night,
-                      label: Text('Night'),
-                    ),
-                  ],
-                  selected: {s.theme},
-                  onSelectionChanged: (v) => s.theme = v.first,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (s.carImagePath == null) ...[
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.add_photo_alternate_rounded),
+                          label: const Text('Use my own photo'),
+                          onPressed: () => chooseCarPhoto(context),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Works for any car. A side view with the background '
+                          'removed looks best.',
+                          style: t.bodySmall,
+                        ),
+                        const SizedBox(height: 12),
+                        const CarModelPicker(),
+                        const SizedBox(height: 12),
+                        if (s.carPhoto != null) const AquaPaintPicker(),
+                      ] else
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            OutlinedButton.icon(
+                              icon: const Icon(
+                                Icons.add_photo_alternate_rounded,
+                              ),
+                              label: const Text('Change photo'),
+                              onPressed: () => chooseCarPhoto(context),
+                            ),
+                            OutlinedButton.icon(
+                              icon: const Icon(Icons.tire_repair_rounded),
+                              label: Text(
+                                s.carWheels == null
+                                    ? 'Set wheels'
+                                    : 'Adjust wheels',
+                              ),
+                              onPressed: () => SetWheelsPage.open(context),
+                            ),
+                            OutlinedButton.icon(
+                              icon: const Icon(Icons.delete_outline_rounded),
+                              label: const Text('Remove photo'),
+                              onPressed: () => removeCarPhoto(context),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 24),
+                SizedBox(
+                  // Smaller on a narrow screen, so the choices keep their room.
+                  width: math.min(280, box.maxWidth * 0.42),
+                  child: CarView(
+                    color: s.carColor,
+                    night: Theme.of(context).brightness == Brightness.dark,
+                  ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(width: 24),
-          SizedBox(
-            width: 280,
-            child: CarView(
-              color: s.carColor,
-              night: Theme.of(context).brightness == Brightness.dark,
+            const SizedBox(height: 16),
+            Text('Theme', style: t.titleSmall),
+            const SizedBox(height: 8),
+            SegmentedButton<ThemeChoice>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: ThemeChoice.auto, label: Text('Auto')),
+                ButtonSegment(
+                  value: ThemeChoice.followCar,
+                  label: Text('Follow car'),
+                ),
+                ButtonSegment(value: ThemeChoice.day, label: Text('Day')),
+                ButtonSegment(value: ThemeChoice.night, label: Text('Night')),
+              ],
+              selected: {s.theme},
+              onSelectionChanged: (v) => s.theme = v.first,
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

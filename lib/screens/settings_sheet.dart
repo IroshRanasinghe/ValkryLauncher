@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../services/extra_bridge.dart';
 import '../services/settings.dart';
 import '../widgets/car_view.dart';
 import '../widgets/dash_card.dart';
+import 'set_wheels_page.dart';
 import 'settings_screen.dart';
 
 /// Opens the full-screen settings page.
@@ -18,6 +20,45 @@ Future<void> showCarSheet(BuildContext context) => Navigator.push(
     builder: (_) => const SettingsScreen(section: SettingsSection.car),
   ),
 );
+
+/// Lets the driver pick a photo of their own car, then fit its wheels.
+Future<void> chooseCarPhoto(BuildContext context) async {
+  final path = await Extra.pickCarImage();
+  if (path == null) return;
+  AppSettings.instance.carImagePath = path;
+  if (context.mounted) await SetWheelsPage.open(context);
+}
+
+/// Asks first, then goes back to the built-in picture.
+Future<void> removeCarPhoto(BuildContext context) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => AlertDialog(
+      title: const Text('Remove your car photo?'),
+      content: const Text(
+        'The built-in picture you chose (if any) comes back. '
+        'The photo is deleted from the launcher (the original '
+        'stays wherever you picked it from).',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(d, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(d, true),
+          child: const Text('Remove'),
+        ),
+      ],
+    ),
+  );
+  final s = AppSettings.instance;
+  final path = s.carImagePath;
+  if (ok != true || path == null) return;
+  s.carImagePath = null;
+  s.carImageFlip = false;
+  await Extra.deleteFile(path);
+}
 
 class CarModelPicker extends StatelessWidget {
   const CarModelPicker({super.key});
