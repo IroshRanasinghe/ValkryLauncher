@@ -14,6 +14,8 @@ import '../services/native_bridge.dart';
 import '../services/settings.dart';
 import '../services/voice.dart';
 import '../services/setup_status.dart';
+import '../widgets/youtube_card.dart';
+import 'youtube_layout.dart';
 import '../widgets/dash_card.dart';
 import '../widgets/dock.dart';
 import '../widgets/door_status.dart';
@@ -55,6 +57,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final idle = DateTime.now().difference(_lastTouch);
     final route = ModalRoute.of(context);
     if (idle >= Duration(minutes: mins) &&
+        !YoutubeCard.isOpen &&
         DriveTracker.instance.speedKmh < 3 &&
         (route?.isCurrent ?? false)) {
       Screensaver.show(context).then((_) => _lastTouch = DateTime.now());
@@ -243,6 +246,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                             night: night,
                                           ),
                                           HomeLayout.glassTrio => GlassTrioBody(
+                                            key: key,
+                                            night: night,
+                                          ),
+                                          HomeLayout.youtube => YoutubeBody(
                                             key: key,
                                             night: night,
                                           ),

@@ -44,7 +44,8 @@ enum HomeLayout {
   mapFirst('Map first'),
   showroom('Showroom'),
   twinDials('Twin dials'),
-  glassTrio('Glass trio');
+  glassTrio('Glass trio'),
+  youtube('YouTube');
 
   const HomeLayout(this.label);
   final String label;
