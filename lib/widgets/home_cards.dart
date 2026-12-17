@@ -66,7 +66,7 @@ class SpeedCard extends StatelessWidget {
               ),
               Expanded(
                 child: TweenAnimationBuilder<double>(
-                  tween: Tween(end: drive.speedKmh),
+                  tween: Tween(end: drive.shownKmh),
                   duration: const Duration(milliseconds: 700),
                   curve: Curves.easeOutCubic,
                   builder: (context, speed, _) => CustomPaint(

@@ -1083,6 +1083,15 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// What the car's own meter shows when GPS says 50 (50 = no change).
+  int get meterAt50 => (_prefs.getInt('meterAt50') ?? 50).clamp(50, 60);
+  set meterAt50(int v) {
+    _prefs.setInt('meterAt50', v);
+    notifyListeners();
+  }
+
+  double get meterFactor => meterAt50 / 50;
+
   // ---- Car papers -----------------------------------------------------------
 
   DateTime? paperDate(Paper p) {

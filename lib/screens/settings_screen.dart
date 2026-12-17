@@ -967,6 +967,20 @@ class _DrivingPage extends StatelessWidget {
               onSelect: (v) => s.miles = v,
             ),
           ),
+          SettingsRow(
+            title: 'Match my car\'s meter',
+            subtitle:
+                'When GPS says 50, what does your car\'s meter show? The speed '
+                'dials, bubble and speed alert then follow your meter. Most '
+                'meters read a little high, so this can be above your real '
+                'speed. Trips keep the GPS speed.',
+            child: SettingsPills<int>(
+              values: [for (var v = 50; v <= 60; v++) v],
+              selected: s.meterAt50,
+              label: (v) => v == 50 ? 'Off' : '$v',
+              onSelect: (v) => s.meterAt50 = v,
+            ),
+          ),
           SettingsLink(
             Icons.satellite_alt_rounded,
             'GPS status',

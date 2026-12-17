@@ -76,7 +76,7 @@ class _CalmSpeed extends StatelessWidget {
                 Flexible(
                   child: FittedBox(
                     child: Text(
-                      Units.speedNumber(drive.speedKmh),
+                      Units.speedNumber(drive.shownKmh),
                       style: t.displayLarge?.copyWith(
                         fontSize: 190,
                         fontWeight: FontWeight.w300,
@@ -403,7 +403,7 @@ class _SportGauge extends StatelessWidget {
         final t = Theme.of(context).textTheme;
         final limit = DriveTracker.instance.activeLimit;
         return TweenAnimationBuilder<double>(
-          tween: Tween(end: drive.speedKmh),
+          tween: Tween(end: drive.shownKmh),
           duration: const Duration(milliseconds: 500),
           curve: Curves.easeOutCubic,
           builder: (context, speed, _) => CustomPaint(

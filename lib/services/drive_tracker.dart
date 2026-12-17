@@ -14,7 +14,15 @@ class DriveTracker extends ChangeNotifier {
 
   static final instance = DriveTracker._();
 
+  /// Measured speed. Trips, distance and "is it moving" checks use this.
   double speedKmh = 0;
+
+  /// Speed for the dials and the speed alert: the GPS speed raised to match
+  /// the car's own meter when that is set. The adapter's speed is the car's
+  /// own already, so it is shown as it is.
+  double get shownKmh =>
+      speedFromObd ? speedKmh : speedKmh * AppSettings.instance.meterFactor;
+
   double tripKm = 0;
 
   /// Highest speed this trip.
@@ -150,10 +158,10 @@ class DriveTracker extends ChangeNotifier {
       return;
     }
     final warnAt = limit + AppSettings.instance.limitMargin;
-    if (!overLimit && speedKmh > warnAt) {
+    if (!overLimit && shownKmh > warnAt) {
       overLimit = true;
       NativeBridge.beep();
-    } else if (overLimit && speedKmh < warnAt - 3) {
+    } else if (overLimit && shownKmh < warnAt - 3) {
       overLimit = false; // re-arm with a little hysteresis
     }
   }

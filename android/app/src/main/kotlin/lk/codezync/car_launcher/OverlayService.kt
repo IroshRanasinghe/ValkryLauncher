@@ -48,10 +48,10 @@ class OverlayService : Service(), LocationListener {
 
         fun canDraw(ctx: Context) = Settings.canDrawOverlays(ctx)
 
-        fun start(ctx: Context, limit: Int, color: Int, size: Int, miles: Boolean) {
+        fun start(ctx: Context, limit: Int, color: Int, size: Int, miles: Boolean, factor: Double) {
             val i = Intent(ctx, OverlayService::class.java)
                 .putExtra("limit", limit).putExtra("color", color).putExtra("size", size)
-                .putExtra("miles", miles)
+                .putExtra("miles", miles).putExtra("factor", factor)
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
         }
 
@@ -63,6 +63,7 @@ class OverlayService : Service(), LocationListener {
     private var params: WindowManager.LayoutParams? = null
     private var limit = 0 // km/h
     private var miles = false
+    private var factor = 1.0 // raises the GPS speed to match the car's meter
     private var color = Color.parseColor("#FF7A1A")
     private var sizePx = 0
 
@@ -80,6 +81,7 @@ class OverlayService : Service(), LocationListener {
         foreground()
         limit = intent?.getIntExtra("limit", 0) ?: 0
         miles = intent?.getBooleanExtra("miles", false) ?: false
+        factor = intent?.getDoubleExtra("factor", 1.0) ?: 1.0
         color = intent?.getIntExtra("color", color) ?: color
         val dp = intent?.getIntExtra("size", 96) ?: 96
         sizePx = (dp * resources.displayMetrics.density).toInt()
@@ -127,7 +129,7 @@ class OverlayService : Service(), LocationListener {
 
     override fun onLocationChanged(location: Location) {
         val kmh = if (location.hasSpeed()) location.speed * 3.6f else 0f
-        bubble?.setSpeed(if (kmh < 1.5f) 0 else kmh.toInt())
+        bubble?.setSpeed(if (kmh < 1.5f) 0 else Math.round(kmh * factor).toInt())
     }
 
     @Deprecated("Deprecated in Java")

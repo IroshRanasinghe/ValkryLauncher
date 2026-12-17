@@ -182,12 +182,14 @@ class Extra {
     required int color,
     required int size,
     bool miles = false,
+    double factor = 1,
   }) async =>
       await _call<bool>('overlayStart', {
         'limit': limit,
         'color': color,
         'size': size,
         'miles': miles,
+        'factor': factor,
       }) ??
       false;
 

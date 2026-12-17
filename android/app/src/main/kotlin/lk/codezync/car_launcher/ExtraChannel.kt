@@ -199,6 +199,7 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
                     call.argument<Int>("color") ?: 0xFFFF7A1A.toInt(),
                     call.argument<Int>("size") ?: 96,
                     call.argument<Boolean>("miles") ?: false,
+                    call.argument<Double>("factor") ?: 1.0,
                 )
                 result.success(true)
             }

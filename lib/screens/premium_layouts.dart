@@ -239,9 +239,9 @@ class TwinDialsBody extends StatelessWidget {
             Expanded(
               flex: 3,
               child: _Dial(
-                value: drive.speedKmh,
+                value: drive.shownKmh,
                 max: 180,
-                text: Units.speedNumber(drive.speedKmh),
+                text: Units.speedNumber(drive.shownKmh),
                 unit: Units.speedUnit,
                 label: limit > 0
                     ? 'Limit ${Units.speedNumber(limit)}'
@@ -552,7 +552,7 @@ class _CarPanel extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          Units.speedNumber(drive.speedKmh),
+                          Units.speedNumber(drive.shownKmh),
                           style: t.headlineLarge?.copyWith(
                             fontWeight: FontWeight.w800,
                             height: 1,

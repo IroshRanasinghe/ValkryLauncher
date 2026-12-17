@@ -113,7 +113,7 @@ class SpeedTile extends StatelessWidget {
                     textBaseline: TextBaseline.alphabetic,
                     children: [
                       Text(
-                        Units.speedNumber(drive.speedKmh),
+                        Units.speedNumber(drive.shownKmh),
                         style: t.displayLarge?.copyWith(
                           fontWeight: FontWeight.w800,
                           height: 1,
@@ -134,7 +134,7 @@ class SpeedTile extends StatelessWidget {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
-                    value: (drive.speedKmh / 160).clamp(0, 1),
+                    value: (drive.shownKmh / 160).clamp(0, 1),
                     minHeight: 5,
                     color: drive.overLimit ? alertRed : accent,
                     backgroundColor: muted.withValues(alpha: 0.2),
@@ -998,7 +998,7 @@ class _SpeedBubble extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                Units.speedNumber(drive.speedKmh),
+                Units.speedNumber(drive.shownKmh),
                 style: t.headlineLarge?.copyWith(
                   fontWeight: FontWeight.w800,
                   height: 1,
