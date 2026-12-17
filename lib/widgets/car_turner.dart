@@ -67,7 +67,7 @@ class _CarTurnerState extends State<CarTurner>
     if (paint == null || paint.name == _cached) return;
     _cached = paint.name;
     for (final side in paint.sides) {
-      precacheImage(AssetImage(paint.assetFor(side)), context);
+      precacheImage(paint.imageFor(side), context);
     }
   }
 

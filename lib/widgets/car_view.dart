@@ -8,6 +8,7 @@ import '../services/drive_tracker.dart';
 
 import '../services/settings.dart';
 import 'dash_card.dart';
+import 'painted_car.dart';
 
 /// The sides of the car that can be shown, in the order it turns.
 enum CarSide {
@@ -28,7 +29,13 @@ enum CarSide {
 
 /// Paints of the built-in Toyota Aqua photo (assets/cars/aqua_photo/).
 class AquaPaint {
-  const AquaPaint(this.name, this.label, this.color, {this.hasEnds = false});
+  const AquaPaint(
+    this.name,
+    this.label,
+    this.color, {
+    this.hasEnds = false,
+    this.curve,
+  });
   final String name;
   final String label;
   final Color color;
@@ -36,29 +43,134 @@ class AquaPaint {
   /// Front and rear pictures exist for this paint.
   final bool hasEnds;
 
+  /// Turns the grey side photo into this paint; null for grey itself.
+  final PaintCurve? curve;
+
   List<CarSide> get sides => [
     for (final side in CarSide.values)
       if (hasEnds || !side.isEnd) side,
   ];
 
   /// The left side is the right side's picture, mirrored when drawn.
-  String assetFor(CarSide side) => side.isEnd
-      ? 'assets/cars/aqua_photo/${name}_${side.name}.webp'
-      : 'assets/cars/aqua_photo/$name.webp';
+  ImageProvider imageFor(CarSide side) {
+    if (side.isEnd) return AssetImage('$_folder/${name}_${side.name}.webp');
+    final curve = this.curve;
+    if (curve == null) return const AssetImage(_photo);
+    return PaintedCarImage(
+      photo: _photo,
+      mask: '$_folder/paint_mask.webp',
+      paint: name,
+      curve: curve,
+    );
+  }
+
+  static const _folder = 'assets/cars/aqua_photo';
+  static const _photo = '$_folder/grey.webp';
 }
 
 const aquaPaints = <AquaPaint>[
-  AquaPaint('blue', 'Blue metallic', Color(0xFF2F6DB5)),
-  AquaPaint('red', 'Super red V', Color(0xFFC8283A)),
-  AquaPaint('orange', 'Orange metallic', Color(0xFFE0703A)),
-  AquaPaint('yellow', 'Yellow', Color(0xFFE0B83A)),
-  AquaPaint('lime', 'Lime green metallic', Color(0xFFA6C24A)),
-  AquaPaint('plum', 'Purple metallic', Color(0xFF6A4470)),
-  AquaPaint('darkplum', 'Dark red mica', Color(0xFF3E2440)),
-  AquaPaint('white', 'Super white II', Color(0xFFEDEDEF)),
-  AquaPaint('silver', 'Silver metallic', Color(0xFFB4B6BA)),
+  AquaPaint(
+    'blue',
+    'Blue metallic',
+    Color(0xFF2F6DB5),
+    curve: PaintCurve(
+      '05111c252c333a424e637c94abc0d4e0e6',
+      '172d445768778695a4b5c8d8e5f0f8fdff',
+      '3b5c83a6c5e1f6fdfeffffffffffffffff',
+    ),
+  ),
+  AquaPaint(
+    'red',
+    'Super red V',
+    Color(0xFFC8283A),
+    curve: PaintCurve(
+      '3a587fa4c4e2f7fefefeffffffffffffff',
+      '030b13191e23282e394e69839db6ccdee7',
+      '05101c252d353d4450647d96adc3d6e6ee',
+    ),
+  ),
+  AquaPaint(
+    'orange',
+    'Orange metallic',
+    Color(0xFFE0703A),
+    curve: PaintCurve(
+      '416a99c0e2f7fefefeffffffffffffffff',
+      '122d475a6a7a8a98a6b7c8d8e5f0f6fafc',
+      '05111d262e353b4350647c93aac0d2dce0',
+    ),
+  ),
+  AquaPaint(
+    'yellow',
+    'Yellow',
+    Color(0xFFE0B83A),
+    curve: PaintCurve(
+      '3e6c9ec4e3f7feffffffffffffffffffff',
+      '2e567e9db8d0e7f7fefefeffffffffffff',
+      '05121e272e343b424d607890a7bdcfd7d7',
+    ),
+  ),
+  AquaPaint(
+    'lime',
+    'Lime green metallic',
+    Color(0xFFA6C24A),
+    curve: PaintCurve(
+      '264c728fa8c0d6e9f7fdfefefefeffffff',
+      '325b87a9c6e1f5feffffffffffffffffff',
+      '071828343d464f5864768ca2b6cad8dede',
+    ),
+  ),
+  AquaPaint(
+    'plum',
+    'Purple metallic',
+    Color(0xFF6A4470),
+    curve: PaintCurve(
+      '1c324c61748697a7b8cadceaf5fcffffff',
+      '0a1b2d3a46525c677589a0b4c6d7e4eef4',
+      '203650667b8ea1b2c4d5e6f3fbfeffffff',
+    ),
+  ),
+  AquaPaint(
+    'darkplum',
+    'Dark red mica',
+    Color(0xFF3E2440),
+    curve: PaintCurve(
+      '101c2b3946525e6a788ca4b9ccddebf6fd',
+      '040e1820272e353e4a5f7a93abc2d6e6f0',
+      '121e2d3c4956636f7e92a9bed0e1eef9fe',
+    ),
+  ),
+  AquaPaint(
+    'white',
+    'Super white II',
+    Color(0xFFEDEDEF),
+    curve: PaintCurve(
+      '5183b2d2eafaffffffffffffffffffffff',
+      '5183b2d2eafaffffffffffffffffffffff',
+      '5183b3d3ecfaffffffffffffffffffffff',
+    ),
+  ),
+  AquaPaint(
+    'silver',
+    'Silver metallic',
+    Color(0xFFB4B6BA),
+    curve: PaintCurve(
+      '345e87a4bcd2e6f6feffffffffffffffff',
+      '366089a6bfd5eaf8feffffffffffffffff',
+      '38628cabc4daeefaffffffffffffffffff',
+    ),
+  ),
   AquaPaint('grey', 'Gray metallic', Color(0xFF5E5E62), hasEnds: true),
-  AquaPaint('black', 'Black mica', Color(0xFF1E1E22), hasEnds: true),
+  AquaPaint(
+    'black',
+    'Black mica',
+    Color(0xFF1E1E22),
+    hasEnds: true,
+    curve: PaintCurve(
+      '060f18202830373e4a607b95aec4d8eaf6',
+      '060f1820272f363e4a607a94adc4d8eaf6',
+      '09101a232c333b4450668099b2c8dcecf8',
+    ),
+  ),
 ];
 
 AquaPaint? aquaPaint(String? name) {
@@ -119,12 +231,13 @@ class CarView extends StatelessWidget {
     }
     final paint = aquaPaint(AppSettings.instance.carPhoto);
     if (paint != null) {
-      final image = AssetImage(paint.assetFor(side));
+      final image = paint.imageFor(side);
+      final id = '${paint.name}_${side.isEnd ? side.name : 'side'}';
       if (side.isEnd) {
         // From the front or rear only the bumps of the road can be seen.
         return _Photo(
           image: image,
-          id: image.assetName,
+          id: id,
           flip: false,
           shadowWidth: 0.47,
           lift: motion.lift / _MovingAqua._h,
@@ -133,7 +246,7 @@ class CarView extends StatelessWidget {
       return Transform.flip(
         flipX: side == CarSide.left,
         child: motion.isStill
-            ? _Photo(image: image, id: image.assetName, flip: false)
+            ? _Photo(image: image, id: id, flip: false)
             : _MovingAqua(image: image, motion: motion),
       );
     }

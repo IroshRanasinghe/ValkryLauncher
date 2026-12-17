@@ -30,6 +30,9 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // The app is in English only: leave out the libraries' other languages.
+        resourceConfigurations += listOf("en")
     }
 
     // Release key, kept outside the project (~/car_launcher_keys). Every

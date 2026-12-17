@@ -8,6 +8,7 @@ import 'package:car_launcher/services/drive_tracker.dart';
 import 'package:car_launcher/services/settings.dart';
 import 'package:car_launcher/widgets/car_turner.dart';
 import 'package:car_launcher/widgets/car_view.dart';
+import 'package:car_launcher/widgets/painted_car.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -70,12 +71,19 @@ void main() {
     test('every side of every paint has a picture', () {
       for (final p in aquaPaints) {
         for (final side in p.sides) {
-          expect(File(p.assetFor(side)).existsSync(), isTrue);
+          final files = switch (p.imageFor(side)) {
+            AssetImage(:final assetName) => [assetName],
+            PaintedCarImage(:final photo, :final mask) => [photo, mask],
+            _ => fail('${p.name} $side'),
+          };
+          for (final file in files) {
+            expect(File(file).existsSync(), isTrue, reason: file);
+          }
         }
       }
       expect(
-        aquaPaint('grey')!.assetFor(CarSide.front),
-        'assets/cars/aqua_photo/grey_front.webp',
+        aquaPaint('grey')!.imageFor(CarSide.front),
+        const AssetImage('assets/cars/aqua_photo/grey_front.webp'),
       );
     });
 
@@ -173,13 +181,20 @@ void main() {
     t,
   ) async {
     for (final (paint, picture) in [
-      ('grey', 'grey_front.webp'),
-      ('red', 'red.webp'),
+      ('grey', aqua('grey_front.webp')),
+      (
+        'red',
+        find.byWidgetPredicate(
+          (w) =>
+              w is Image &&
+              w.image == aquaPaint('red')!.imageFor(CarSide.right),
+        ),
+      ),
     ]) {
       await load({'carPhoto': paint, 'splashStyle': 'headlights'});
       await t.pumpWidget(const MaterialApp(home: StartSplash(seconds: 3)));
       await t.pump(const Duration(milliseconds: 1500));
-      expect(aqua(picture), findsOneWidget);
+      expect(picture, findsOneWidget);
       await t.pumpWidget(const SizedBox());
     }
   });
