@@ -1,0 +1,10 @@
+{
+  "versionName": "1.0.5",
+  "build": 6,
+  "notes": "Car turns smoothly in Settings, music bars in every layout, seek songs from the home screen, bigger radio station tiles, your own car photo in setup, and fixes for the welcome screen and music bars.",
+  "apks": {
+    "arm64-v8a": "car_launcher-1.0.5-arm64.apk",
+    "armeabi-v7a": "car_launcher-1.0.5-arm32.apk",
+    "universal": "car_launcher-1.0.5-universal.apk"
+  }
+}
