@@ -20,6 +20,7 @@ import 'licence_screen.dart';
 import 'phone_link_page.dart';
 import 'problem_report_screen.dart';
 import 'service_page.dart';
+import 'set_wheels_page.dart';
 import 'settings_sheet.dart';
 import 'setup_screen.dart';
 import 'start_splash.dart';
@@ -851,7 +852,10 @@ class _LookPage extends StatelessWidget {
           ),
           SettingsSwitch(
             title: 'Turning wheels',
-            subtitle: 'The wheels turn while you drive (built-in Aqua paints)',
+            subtitle: s.carImagePath != null && s.carWheels == null
+                ? 'Your photo needs its wheels marked first: tap "Set wheels" '
+                      'under Car picture'
+                : 'The wheels turn while you drive',
             value: s.turningWheels,
             onChanged: (v) => s.turningWheels = v,
           ),
@@ -1452,10 +1456,23 @@ class _CarPage extends StatelessWidget {
                   ),
                   onPressed: () async {
                     final path = await Extra.pickCarImage();
-                    if (path != null) s.carImagePath = path;
+                    if (path == null) return;
+                    s.carImagePath = path;
+                    if (context.mounted) await SetWheelsPage.open(context);
                   },
                 ),
                 if (s.carImagePath != null) ...[
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.all(16),
+                    ),
+                    icon: const Icon(Icons.tire_repair_rounded),
+                    label: Text(
+                      s.carWheels == null ? 'Set wheels' : 'Adjust wheels',
+                      style: const TextStyle(fontSize: 17),
+                    ),
+                    onPressed: () => SetWheelsPage.open(context),
+                  ),
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.all(16),

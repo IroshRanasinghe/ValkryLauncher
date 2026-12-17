@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../services/app_nav.dart';
 import '../services/settings.dart';
 import '../widgets/car_view.dart';
+import '../widgets/photo_wheels.dart';
 import '../widgets/dash_card.dart';
 import 'splash_gauge.dart';
 import 'splash_headlights.dart';
@@ -143,6 +144,11 @@ class _StartSplashState extends State<StartSplash>
         final carH = carW / 2.53;
         final carLeft = (w - carW) / 2;
         final travel = carLeft + carW; // from just off the left edge
+        // Tyre radius as a share of the picture: 90 px of the built-in 1200.
+        final ownWheel = s.carImagePath == null ? null : s.carWheels?.left;
+        final tyre = ownWheel == null
+            ? 90 / 1200
+            : ownWheel.radius * MovingPhoto.tyre;
         final wordTop = hasCar ? h * 0.13 : h * 0.24;
         final wordBottom = hasCar ? floor - carH * 0.84 : h * 0.62;
         return AnimatedBuilder(
@@ -154,8 +160,7 @@ class _StartSplashState extends State<StartSplash>
               night: true,
               motion: drive.value < 1 || nod.value < 1
                   ? CarMotion(
-                      // The tyre is 90 px on the 1200 px wide picture.
-                      wheelAngle: dx / (carW * 90 / 1200),
+                      wheelAngle: dx / (carW * tyre),
                       // The nose dips as it brakes.
                       pitch: 0.012 * math.sin(math.pi * nod.value),
                     )

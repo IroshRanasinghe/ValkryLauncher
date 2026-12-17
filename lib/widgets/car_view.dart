@@ -9,6 +9,7 @@ import '../services/drive_tracker.dart';
 import '../services/settings.dart';
 import 'dash_card.dart';
 import 'painted_car.dart';
+import 'photo_wheels.dart';
 
 /// The sides of the car that can be shown, in the order it turns.
 enum CarSide {
@@ -215,7 +216,26 @@ class CarView extends StatelessWidget {
   Widget build(BuildContext context) {
     final own = AppSettings.instance.carImagePath;
     if (own != null && File(own).existsSync()) {
-      // Your own photo: the whole picture tilts (its wheels can't be found).
+      final wheels = AppSettings.instance.carWheels;
+      if (wheels != null && !motion.isStill) {
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            const Positioned.fill(
+              child: CustomPaint(painter: _PhotoShadowPainter()),
+            ),
+            MovingPhoto(
+              image: FileImage(File(own)),
+              wheels: wheels,
+              flip: AppSettings.instance.carImageFlip,
+              wheelAngle: motion.wheelAngle,
+              pitch: motion.pitch,
+              lift: motion.lift,
+            ),
+          ],
+        );
+      }
+      // Wheels not set: the whole picture tilts.
       return Transform.translate(
         offset: Offset(0, motion.lift * 0.5),
         child: Transform.rotate(
@@ -313,7 +333,7 @@ class _MovingAqua extends StatelessWidget {
   static const _rimImage = AssetImage('$_folder/wheel_rim.webp');
   static const _frontBrake = AssetImage('$_folder/wheel_brake_front.webp');
   static const _rearBrake = AssetImage('$_folder/wheel_brake_rear.webp');
-  static const _folder = 'assets/cars/aqua_photo';
+  static const _folder = AquaPaint._folder;
 
   static const _pivot = Offset(580, 381);
 
@@ -341,19 +361,12 @@ class _MovingAqua extends StatelessWidget {
         Widget well(Offset c) => around(
           c,
           _well,
-          ClipOval(
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned(
-                  left: -(c.dx - _well) * k,
-                  top: -(c.dy - _well) * k,
-                  width: _w * k,
-                  height: _h * k,
-                  child: photo(),
-                ),
-              ],
-            ),
+          PhotoDisc(
+            image: image,
+            size: Size(_w * k, _h * k),
+            center: c * k,
+            radius: _well * k,
+            tyre: _hole * k,
           ),
         );
         Widget part(ImageProvider image) => Image(

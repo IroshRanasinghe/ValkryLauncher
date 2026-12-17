@@ -1,11 +1,12 @@
 import 'dart:convert';
 
+import 'car_wheels.dart';
+import 'licence.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../widgets/car_view.dart';
-import 'licence.dart';
 import 'native_bridge.dart';
 import 'wheel_buttons.dart';
 
@@ -1144,9 +1145,21 @@ class AppSettings extends ChangeNotifier {
   /// The driver's own car photo (replaces the built-in picture).
   String? get carImagePath => _prefs.getString('carImagePath');
   set carImagePath(String? v) {
+    // Another photo has its wheels somewhere else.
+    if (v != carImagePath) _prefs.remove('carWheels');
     v == null
         ? _prefs.remove('carImagePath')
         : _prefs.setString('carImagePath', v);
+    notifyListeners();
+  }
+
+  /// Where the wheels are on the own photo; null until the driver sets them.
+  CarWheels? get carWheels =>
+      CarWheels.fromList(_prefs.getStringList('carWheels'));
+  set carWheels(CarWheels? v) {
+    v == null
+        ? _prefs.remove('carWheels')
+        : _prefs.setStringList('carWheels', v.toList());
     notifyListeners();
   }
 
