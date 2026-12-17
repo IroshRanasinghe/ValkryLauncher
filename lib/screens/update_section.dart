@@ -7,8 +7,12 @@ import '../services/settings.dart';
 import '../widgets/dash_card.dart';
 import 'settings_screen.dart';
 
-/// Settings → App → Updates: this version, check online, install from a
-/// file, and the update link.
+/// Shows "Install from file" and "Update link" in Settings. Off: customers
+/// get updates through the link built in by tool/release.sh.
+const _showManualUpdate = false;
+
+/// Settings → App → Updates: this version and check online. Install from a
+/// file and the update link are behind [_showManualUpdate].
 class UpdateSection extends StatefulWidget {
   const UpdateSection({super.key});
 
@@ -66,18 +70,29 @@ class _UpdateSectionState extends State<UpdateSection> {
         Icons.system_update_rounded,
         'Check for updates',
         link.isEmpty
-            ? 'Add the update link below first'
+            ? (_showManualUpdate
+                  ? 'Add the update link below first'
+                  : 'Not set up in this copy')
             : UpdateWatch.available.value != null
             ? 'Version ${UpdateWatch.available.value!.versionName} is ready'
             : 'Downloads and installs a newer version',
-        () => link.isEmpty ? _editLink() : _check(link),
+        () {
+          if (link.isNotEmpty) {
+            _check(link);
+          } else if (_showManualUpdate) {
+            _editLink();
+          } else {
+            _say('Online updates aren\'t set up in this copy');
+          }
+        },
       ),
-      SettingsLink(
-        Icons.usb_rounded,
-        'Install from file',
-        'Pick a Car Launcher APK on a USB drive or this unit',
-        _fromFile,
-      ),
+      if (_showManualUpdate)
+        SettingsLink(
+          Icons.usb_rounded,
+          'Install from file',
+          'Pick a Car Launcher APK on a USB drive or this unit',
+          _fromFile,
+        ),
       if (link.isNotEmpty)
         SettingsSwitch(
           title: 'Check automatically',
@@ -87,7 +102,7 @@ class _UpdateSectionState extends State<UpdateSection> {
         ),
       // The link is built into copies made with tool/release.sh; it can only
       // be typed in on copies without one.
-      if (AppSettings.builtInUpdateUrl.isEmpty)
+      if (_showManualUpdate && AppSettings.builtInUpdateUrl.isEmpty)
         SettingsLink(
           Icons.link_rounded,
           'Update link',
@@ -158,9 +173,7 @@ class _UpdateSectionState extends State<UpdateSection> {
       u = await AppUpdate.check(link, app: _app);
     } catch (e) {
       checking();
-      _say(
-        'Couldn\'t check for updates. Check the internet and the update link.',
-      );
+      _say('Couldn\'t check for updates. Check the internet and try again.');
       return;
     }
     checking();
