@@ -16,6 +16,7 @@ import 'apps_screen.dart';
 import 'car_link_page.dart';
 import 'equalizer_panel.dart';
 import 'gps_status_screen.dart';
+import 'licence_screen.dart';
 import 'phone_link_page.dart';
 import 'problem_report_screen.dart';
 import 'service_page.dart';
@@ -1528,6 +1529,7 @@ class _AppPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
+        const LicenceSection(),
         SettingsGroup('Setup', [
           SettingsLink(
             Icons.checklist_rounded,

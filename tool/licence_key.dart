@@ -1,0 +1,74 @@
+// Makes the licence key for one unit.
+//
+//   dart run tool/licence_key.dart 7KQ2-M9XT
+//
+// The customer reads the code from the launcher (Settings → App → Licence,
+// or the screen after the trial). The key is shown and also saved as a text
+// file to send to them: they open it in the launcher instead of typing it.
+// The same code always gives the same key, so a lost key can be made again.
+//
+//   dart run tool/licence_key.dart --setup
+//
+// Run once, before the first licensed release. In ~/car_launcher_keys it makes
+//   licence_private.json  makes keys. Never leaves this computer.
+//   licence_public.json   checks keys. tool/release.sh builds it into the app.
+// BACK THAT FOLDER UP and share it with nobody. With another private key,
+// every key already sold stops working.
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:car_launcher/services/licence_code.dart';
+
+const _privateField = 'LICENCE_PRIVATE_KEY';
+const _publicField = 'LICENCE_PUBLIC_KEY';
+
+Never _stop(String message) {
+  stderr.writeln(message);
+  exit(1);
+}
+
+Future<void> main(List<String> args) async {
+  final folder = '${Platform.environment['HOME']}/car_launcher_keys';
+  final private = File('$folder/licence_private.json');
+  final public = File('$folder/licence_public.json');
+  if (args.length != 1) {
+    _stop('Use: dart run tool/licence_key.dart <unit code>');
+  }
+  if (args.single == '--setup') {
+    for (final f in [private, public]) {
+      if (f.existsSync()) {
+        _stop('${f.path} is already there. Nothing was changed.');
+      }
+    }
+    private.parent.createSync(recursive: true);
+    final r = Random.secure();
+    final key = base64Url.encode([for (var i = 0; i < 32; i++) r.nextInt(256)]);
+    private.createSync();
+    Process.runSync('chmod', ['600', private.path]);
+    private.writeAsStringSync('${jsonEncode({_privateField: key})}\n');
+    public.writeAsStringSync(
+      '${jsonEncode({_publicField: await publicKeyOf(key)})}\n',
+    );
+    stdout.writeln('Made the licence keys in $folder. Back it up now.');
+    return;
+  }
+  if (!private.existsSync()) {
+    _stop('No keys yet. First run: dart run tool/licence_key.dart --setup');
+  }
+  final code = cleanCode(args.single);
+  if (!isUnitCode(code)) {
+    _stop(
+      '"${args.single}" isn\'t a unit code. It has 8 characters, like '
+      '${groupCode(unitCodeFor('example'))}. Ask the customer to check it.',
+    );
+  }
+  final secret =
+      (jsonDecode(private.readAsStringSync()) as Map)[_privateField] as String;
+  final key = groupCode(await licenceKeyFor(code, secret));
+  final file = File('$folder/sold/${groupCode(code)}.txt');
+  file.parent.createSync(recursive: true);
+  file.writeAsStringSync('$key\n');
+  stdout.writeln(key);
+  stdout.writeln('Saved as ${file.path}: send the customer that file.');
+}

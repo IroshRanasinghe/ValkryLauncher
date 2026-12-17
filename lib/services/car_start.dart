@@ -8,6 +8,7 @@ import 'app_update.dart';
 import 'car_link.dart';
 import 'drive_tracker.dart';
 import 'extra_bridge.dart';
+import 'licence.dart';
 import 'native_bridge.dart';
 import 'settings.dart';
 import 'trip_log.dart';
@@ -27,6 +28,7 @@ class CarStart {
 
   static Future<void> run() async {
     final s = AppSettings.instance;
+    unawaited(Licence.instance.carStarted());
     // Welcome screen first, while the unit finishes waking up.
     unawaited(StartSplash.show());
     // Close the previous drive before counters start again.

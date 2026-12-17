@@ -145,6 +145,9 @@ class More {
       .handleError((Object _) {})
       .asBroadcastStream();
 
+  /// Android's ID for this app on this unit.
+  static Future<String?> unitId() => _call<String>('unitId');
+
   // ---- Places ----
   static Future<bool> navigate(String query, {String? package}) async =>
       await _call<bool>('navigate', {'query': query, 'package': package}) ??

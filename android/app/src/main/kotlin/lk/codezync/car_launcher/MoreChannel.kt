@@ -288,6 +288,14 @@ class MoreChannel(
                     open(Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?q=$lat,$lng")))
                 result.success(ok)
             }
+            // ---- Licence ----------------------------------------------------
+            // Differs per unit and per signing key, so a debug copy has
+            // another code than the released one.
+            "unitId" -> {
+                @SuppressLint("HardwareIds")
+                val id = Settings.Secure.getString(activity.contentResolver, Settings.Secure.ANDROID_ID)
+                result.success(id)
+            }
             "share" -> {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT, call.argument<String>("text"))

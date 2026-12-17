@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../widgets/car_view.dart';
+import 'licence.dart';
 import 'native_bridge.dart';
 import 'wheel_buttons.dart';
 
@@ -623,6 +624,7 @@ class AppSettings extends ChangeNotifier {
         'widgetIds',
         'fuelQrPath',
         'childPin',
+        ...Licence.prefKeys,
       }.contains(k)) {
         continue;
       }

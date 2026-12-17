@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'screens/camera_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/hybrid_screen.dart';
+import 'screens/licence_screen.dart';
 import 'screens/media_screen.dart';
 import 'screens/phone_screen.dart';
 import 'screens/trips_screen.dart';
@@ -16,6 +17,7 @@ import 'services/child_lock.dart';
 import 'services/problem_log.dart';
 import 'services/app_update.dart';
 import 'services/drive_notices.dart';
+import 'services/licence.dart';
 import 'services/phone_link.dart';
 import 'services/drive_tracker.dart';
 import 'services/settings.dart';
@@ -33,6 +35,7 @@ Future<void> main() async {
   ProblemLog.start();
   ChildLock.instance.start();
   await AppSettings.load();
+  await Licence.instance.load();
   builtinApps['builtin:music'] = (
     'Music player',
     'assets/icons/music.png',
@@ -81,6 +84,9 @@ Future<void> main() async {
   MessageSettingsSync.start();
   ReverseCamera.start();
   WheelBridge.start();
+  Licence.instance.start();
+  // Once the welcome screen is gone.
+  Future<void>.delayed(const Duration(seconds: 15), LicenceScreen.remind);
 }
 
 class CarLauncherApp extends StatelessWidget {
@@ -92,6 +98,7 @@ class CarLauncherApp extends StatelessWidget {
       listenable: Listenable.merge([
         AppSettings.instance,
         WeatherService.instance,
+        Licence.instance,
       ]),
       builder: (context, _) {
         final night = switch (AppSettings.instance.theme) {
@@ -110,7 +117,9 @@ class CarLauncherApp extends StatelessWidget {
           themeMode: night ? ThemeMode.dark : ThemeMode.light,
           theme: _theme(Brightness.light),
           darkTheme: _theme(Brightness.dark),
-          home: HomeScreen(night: night),
+          home: Licence.instance.locked
+              ? const LicenceScreen()
+              : HomeScreen(night: night),
           // Incoming calls show over every launcher screen, and can be
           // answered while the child lock is on.
           builder: (context, child) => Stack(
