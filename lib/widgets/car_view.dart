@@ -88,6 +88,17 @@ class CarView extends StatelessWidget {
   /// The side of the built-in car to show. An own photo has only one.
   final CarSide side;
 
+  /// Loads the wheel pictures before the car first moves, so they don't blink.
+  static void precacheWheels(BuildContext context) {
+    for (final image in const [
+      _MovingAqua._rimImage,
+      _MovingAqua._frontBrake,
+      _MovingAqua._rearBrake,
+    ]) {
+      precacheImage(image, context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final own = AppSettings.instance.carImagePath;
@@ -158,8 +169,9 @@ class CarMotion {
 }
 
 /// The built-in Aqua photo in layers so it can move like a real car: the
-/// wheel wells stay put, the tyres turn, and the body (with the wheels cut
-/// out) tilts and bounces on its springs above them.
+/// wheel wells, tyres and brakes stay put, the rims turn in front of the
+/// brakes, and the body (with the wheels cut out) tilts and bounces on its
+/// springs above them.
 class _MovingAqua extends StatelessWidget {
   const _MovingAqua({required this.image, required this.motion});
 
@@ -169,7 +181,27 @@ class _MovingAqua extends StatelessWidget {
   // Measured on the 1200 × 474 photos (every paint is the same picture).
   static const _w = 1200.0, _h = 474.0;
   static const _wheels = [Offset(191, 381), Offset(968, 381)];
-  static const _tyre = 90.0, _hole = 92.0, _well = 114.0;
+  static const _hole = 92.0, _well = 114.0;
+
+  /// Exact centres of the rims (68 px radius): turned around any other point
+  /// they wobble. Only the rim turns: the black tyre looks the same at every
+  /// angle, but its uneven edge and the light on it would be seen going round.
+  static const _rims = [
+    (Offset(189.75, 380.5), _rearBrake),
+    (Offset(968.45, 380.2), _frontBrake),
+  ];
+
+  /// Half the size of the rim and brake pictures, in photo pixels.
+  static const _rim = 74.0;
+
+  /// The rim with see-through gaps between its spokes, the same for every
+  /// wheel and paint, and what is seen through them: only the front brake has
+  /// its caliper in view. Cut from the photo, so it matches the parked car.
+  static const _rimImage = AssetImage('$_folder/wheel_rim.webp');
+  static const _frontBrake = AssetImage('$_folder/wheel_brake_front.webp');
+  static const _rearBrake = AssetImage('$_folder/wheel_brake_rear.webp');
+  static const _folder = 'assets/cars/aqua_photo';
+
   static const _pivot = Offset(580, 381);
 
   @override
@@ -185,29 +217,37 @@ class _MovingAqua extends StatelessWidget {
           gaplessPlayback: true,
           filterQuality: FilterQuality.medium,
         );
-        // A round piece of the photo around [c], turned by [angle].
-        Widget disc(Offset c, double r, double angle) => Positioned(
+        Widget around(Offset c, double r, Widget child) => Positioned(
           left: (c.dx - r) * k,
           top: (c.dy - r) * k,
           width: 2 * r * k,
           height: 2 * r * k,
-          child: ClipOval(
-            child: Transform.rotate(
-              angle: angle,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned(
-                    left: -(c.dx - r) * k,
-                    top: -(c.dy - r) * k,
-                    width: _w * k,
-                    height: _h * k,
-                    child: photo(),
-                  ),
-                ],
-              ),
+          child: child,
+        );
+        // The round piece of the photo with a wheel in its well.
+        Widget well(Offset c) => around(
+          c,
+          _well,
+          ClipOval(
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  left: -(c.dx - _well) * k,
+                  top: -(c.dy - _well) * k,
+                  width: _w * k,
+                  height: _h * k,
+                  child: photo(),
+                ),
+              ],
             ),
           ),
+        );
+        Widget part(ImageProvider image) => Image(
+          image: image,
+          fit: BoxFit.fill,
+          gaplessPlayback: true,
+          filterQuality: FilterQuality.medium,
         );
         return Stack(
           clipBehavior: Clip.none,
@@ -215,8 +255,18 @@ class _MovingAqua extends StatelessWidget {
             const Positioned.fill(
               child: CustomPaint(painter: _PhotoShadowPainter()),
             ),
-            for (final c in _wheels) disc(c, _well, 0),
-            for (final c in _wheels) disc(c, _tyre, motion.wheelAngle),
+            for (final c in _wheels) well(c),
+            for (final (c, brake) in _rims) ...[
+              around(c, _rim, part(brake)),
+              around(
+                c,
+                _rim,
+                Transform.rotate(
+                  angle: motion.wheelAngle,
+                  child: part(_rimImage),
+                ),
+              ),
+            ],
             Transform.translate(
               offset: Offset(0, motion.lift * k),
               child: Transform.rotate(
@@ -328,6 +378,42 @@ class _PhotoShadowPainter extends CustomPainter {
   bool shouldRepaint(_PhotoShadowPainter old) => old.width != width;
 }
 
+/// Glides between the speeds the GPS gives about once a second, so whatever
+/// is moved by it speeds up and slows down without jumps.
+class SmoothSpeed {
+  SmoothSpeed(this.value);
+
+  /// m/s
+  double value;
+  double _rate = 0;
+
+  static const _stiffness = 3.0; // settles in about 1.5 s
+
+  bool get isStopped => value == 0 && _rate == 0;
+
+  /// Moves [dt] seconds closer to [target]. Comes to a full stop at 0.
+  void step(double target, double dt) {
+    // The GPS reads a little speed while parked.
+    if (target <= 0.3) target = 0;
+    _rate +=
+        ((target - value) * _stiffness * _stiffness - 2 * _stiffness * _rate) *
+        dt;
+    value += _rate * dt;
+    if (value < 0 || (target == 0 && value < 0.02)) {
+      value = 0;
+      _rate = 0;
+    }
+  }
+}
+
+/// How fast the wheels turn on screen at [speed] m/s, in radians a second:
+/// true to life (0.3 m tyre radius) at a crawl, then rising ever more gently
+/// towards a limit, as faster spokes would seem to flicker or turn backwards.
+double wheelTurnRate(double speed) {
+  const limit = 9.0;
+  return limit * (1 - math.exp(-speed / 0.3 / limit));
+}
+
 /// The car on a glossy floor: car, orange floor light streak, and a faded
 /// mirror reflection underneath. While driving the wheels turn, the body
 /// moves on its springs and, at night, the road slides past in the lights.
@@ -390,6 +476,7 @@ class _CarStageState extends State<CarStage>
   DateTime _speedAt = DateTime.now();
 
   // State drawn on screen
+  late final SmoothSpeed _shown;
   double _wheel = 0, _road = 0, _bouncePhase = 0;
   double _pitch = 0, _pitchVel = 0;
 
@@ -400,7 +487,14 @@ class _CarStageState extends State<CarStage>
     _settings.addListener(_onSettings);
     CarStage.demoStart.addListener(_onDemo);
     _speed = _drive.speedKmh / 3.6;
+    _shown = SmoothSpeed(_speed > 0.3 ? _speed : 0);
     _wake();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    CarView.precacheWheels(context);
   }
 
   @override
@@ -447,7 +541,9 @@ class _CarStageState extends State<CarStage>
   void _wake() {
     if (!CarStage.animate || !mounted) return;
     final demo = CarStage.demoStart.value != null;
-    if (demo || (_moves && (_speed > 0.3 || _pitch.abs() > 0.0005))) {
+    if (demo ||
+        (_moves &&
+            (_speed > 0.3 || !_shown.isStopped || _pitch.abs() > 0.0005))) {
       final ticker = _ticker ??= createTicker(_tick);
       if (!ticker.isActive) {
         _last = Duration.zero;
@@ -474,9 +570,9 @@ class _CarStageState extends State<CarStage>
       _accel = 0;
     }
 
-    // Wheels: real turning (0.3 m tyre radius), capped so they don't strobe.
-    _wheel += math.min(_speed / 0.3, 9.0) * dt;
-    _road += _speed * dt;
+    _shown.step(_speed, dt);
+    _wheel += wheelTurnRate(_shown.value) * dt;
+    _road += _shown.value * dt;
 
     // Body on a spring: braking dips the nose, pulling away sinks the back.
     final amount = _accel < 0 ? s.brakeDive : s.accelSquat;
@@ -485,11 +581,12 @@ class _CarStageState extends State<CarStage>
         : 0.0;
     _pitchVel += ((target - _pitch) * 40 - _pitchVel * 7) * dt;
     _pitch += _pitchVel * dt;
-    _bouncePhase += dt * (6 + _speed * 0.25);
+    _bouncePhase += dt * (6 + _shown.value * 0.25);
 
     setState(() {});
     if (demo == null &&
         _speed <= 0.3 &&
+        _shown.isStopped &&
         _pitch.abs() < 0.0005 &&
         _pitchVel.abs() < 0.001) {
       _pitch = 0;
@@ -502,7 +599,7 @@ class _CarStageState extends State<CarStage>
   CarMotion get _motion {
     if (!CarStage.animate) return CarMotion.still;
     final s = _settings;
-    final moving = (_speed / 8).clamp(0.0, 1.0);
+    final moving = (_shown.value / 8).clamp(0.0, 1.0);
     final bounce = s.bodyMovement
         ? (math.sin(_bouncePhase) * 0.6 + math.sin(_bouncePhase * 2.7) * 0.4) *
               4.0 *
@@ -526,7 +623,8 @@ class _CarStageState extends State<CarStage>
       motion: _motion,
       side: _side,
     );
-    final road = CarStage.animate && _nightRoad && _speed > 0.3 && !_side.isEnd;
+    final road =
+        CarStage.animate && _nightRoad && !_shown.isStopped && !_side.isEnd;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

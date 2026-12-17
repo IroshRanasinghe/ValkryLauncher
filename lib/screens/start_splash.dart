@@ -72,6 +72,12 @@ class _StartSplashState extends State<StartSplash>
     _close = Timer(Duration(seconds: _secs), _done);
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    CarView.precacheWheels(context);
+  }
+
   void _done() {
     if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
   }
