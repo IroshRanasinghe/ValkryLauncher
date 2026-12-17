@@ -45,10 +45,49 @@ enum HomeLayout {
   showroom('Showroom'),
   twinDials('Twin dials'),
   glassTrio('Glass trio'),
-  youtube('YouTube');
+  youtube('YouTube'),
+  cockpit('Cockpit'),
+  neon('Neon'),
+  skyline('Skyline'),
+  sideDock('Side dock');
 
   const HomeLayout(this.label);
   final String label;
+
+  /// Built from the shared top bar, dock, panels and colours
+  /// (cockpit_layouts.dart), filling the whole screen. The hidden layouts
+  /// still have the older look.
+  bool get fullScreen => switch (this) {
+    classic ||
+    halo ||
+    dashboard ||
+    minimal ||
+    cockpit ||
+    neon ||
+    skyline ||
+    sideDock => true,
+    _ => false,
+  };
+
+  /// Settings for the older look have no use while no such layout is offered.
+  static bool get offersOldLook => available.any((l) => !l.fullScreen);
+
+  /// The layouts the driver can choose. The others are hidden, not removed:
+  /// add one here to bring it back.
+  static const available = [
+    classic,
+    halo,
+    dashboard,
+    minimal,
+    cockpit,
+    neon,
+    skyline,
+    sideDock,
+  ];
+
+  /// Lets the screenshot tests still draw the hidden layouts.
+  @visibleForTesting
+  static bool allowHidden = false;
 }
 
 enum AccentChoice {
@@ -348,10 +387,13 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
-  HomeLayout get layout => HomeLayout.values.firstWhere(
-    (l) => l.name == _prefs.getString('layout'),
-    orElse: () => HomeLayout.classic,
-  );
+  /// Classic when the saved layout is unknown or hidden.
+  HomeLayout get layout =>
+      (HomeLayout.allowHidden ? HomeLayout.values : HomeLayout.available)
+          .firstWhere(
+            (l) => l.name == _prefs.getString('layout'),
+            orElse: () => HomeLayout.classic,
+          );
   set layout(HomeLayout v) {
     _prefs.setString('layout', v.name);
     notifyListeners();
@@ -396,6 +438,9 @@ class AppSettings extends ChangeNotifier {
     (a) => a.name == _prefs.getString('accent'),
     orElse: () => AccentChoice.orange,
   );
+
+  /// False until the driver has picked an accent colour.
+  bool get accentChosen => _prefs.containsKey('accent');
   set accentChoice(AccentChoice v) {
     _prefs.setString('accent', v.name);
     notifyListeners();

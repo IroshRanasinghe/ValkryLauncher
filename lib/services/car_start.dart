@@ -69,9 +69,9 @@ class CarStart {
     if (np.playing && pkg != null && pkg != s.lastPlayer) s.lastPlayer = pkg;
   }
 
-  /// Carries on with the music from the last drive.
-  @visibleForTesting
-  static Future<void> resumeMusic() async {
+  /// Carries on with the music from the last drive. False when there was
+  /// nothing to carry on with and no music app to open.
+  static Future<bool> resumeMusic() async {
     final s = AppSettings.instance;
     final pkg = s.dockApp('music');
     final own = pkg == 'builtin:music';
@@ -79,14 +79,16 @@ class CarStart {
     // app's session (often Bluetooth's) may already be there but silent.
     final last = s.lastPlayer;
     final ownLast = last == AppUpdate.packageName || (last == null && own);
-    if (ownLast && await Extra.resumePlayer()) return;
-    if (await NativeBridge.mediaCommand('play')) return;
-    if (own && !ownLast && await Extra.resumePlayer()) return;
+    if (ownLast && await Extra.resumePlayer()) return true;
+    if (await NativeBridge.mediaCommand('play')) return true;
+    if (own && !ownLast && await Extra.resumePlayer()) return true;
     // No music session yet: open the music app, then press play.
     if (pkg != null && await NativeBridge.launch(pkg)) {
       await Future<void>.delayed(const Duration(seconds: 3));
       await NativeBridge.mediaCommand('play');
+      return true;
     }
+    return false;
   }
 
   static void _open(String? pkg) {

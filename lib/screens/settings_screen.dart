@@ -712,7 +712,7 @@ class _LookPage extends StatelessWidget {
           SettingsRow(
             title: 'Layout',
             child: SettingsPills<HomeLayout>(
-              values: HomeLayout.values,
+              values: HomeLayout.available,
               selected: s.layout,
               label: (l) => l.label,
               onSelect: (l) => s.layout = l,
@@ -759,15 +759,16 @@ class _LookPage extends StatelessWidget {
               onSelect: (m) => s.mapStyle = m,
             ),
           ),
-          SettingsRow(
-            title: 'Speed dial',
-            child: SettingsPills<bool>(
-              values: const [true, false],
-              selected: s.segmentedDial,
-              label: (v) => v ? 'Segmented' : 'Smooth arc',
-              onSelect: (v) => s.segmentedDial = v,
+          if (HomeLayout.offersOldLook)
+            SettingsRow(
+              title: 'Speed dial',
+              child: SettingsPills<bool>(
+                values: const [true, false],
+                selected: s.segmentedDial,
+                label: (v) => v ? 'Segmented' : 'Smooth arc',
+                onSelect: (v) => s.segmentedDial = v,
+              ),
             ),
-          ),
           SettingsRow(
             title: 'Panels',
             child: SettingsPills<bool>(
@@ -788,7 +789,7 @@ class _LookPage extends StatelessWidget {
           SettingsSwitch(
             title: 'Speed colours',
             subtitle:
-                'Speed dial turns green at a steady speed, accent when '
+                'Halo\'s speed dial turns green at a steady speed, accent when '
                 'speeding up and red when accelerating hard',
             value: s.speedColors,
             onChanged: (v) => s.speedColors = v,
@@ -842,18 +843,19 @@ class _LookPage extends StatelessWidget {
               onSelect: (v) => s.screensaverMinutes = v,
             ),
           ),
-          SettingsRow(
-            title: 'Dock icons',
-            child: SettingsPills<DockStyle>(
-              values: DockStyle.values,
-              selected: s.dockStyle,
-              label: (d) => switch (d) {
-                DockStyle.appIcons => 'App icons',
-                DockStyle.lineIcons => 'Line icons',
-              },
-              onSelect: (d) => s.dockStyle = d,
+          if (HomeLayout.offersOldLook)
+            SettingsRow(
+              title: 'Dock icons',
+              child: SettingsPills<DockStyle>(
+                values: DockStyle.values,
+                selected: s.dockStyle,
+                label: (d) => switch (d) {
+                  DockStyle.appIcons => 'App icons',
+                  DockStyle.lineIcons => 'Line icons',
+                },
+                onSelect: (d) => s.dockStyle = d,
+              ),
             ),
-          ),
         ]),
         SettingsGroup('Car on screen', [
           SettingsRow(

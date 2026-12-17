@@ -585,6 +585,7 @@ class CarStage extends StatefulWidget {
     required this.color,
     required this.night,
     this.side = CarSide.right,
+    this.floorLight = true,
   });
 
   final Color color;
@@ -592,6 +593,9 @@ class CarStage extends StatefulWidget {
 
   /// The side of the built-in car to show.
   final CarSide side;
+
+  /// The streak of light under the car; off when a layout draws its own.
+  final bool floorLight;
 
   /// Off in screenshot tests, so every picture comes out the same.
   static bool animate = true;
@@ -825,18 +829,19 @@ class _CarStageState extends State<CarStage>
                   ),
                 ),
               ),
-            Positioned(
-              left: 0,
-              right: 0,
-              top: -10,
-              height: 20,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(end: night ? 1 : 0),
-                duration: const Duration(milliseconds: 600),
-                builder: (_, n, _) =>
-                    CustomPaint(painter: _FloorLightPainter(n)),
+            if (widget.floorLight)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: -10,
+                height: 20,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(end: night ? 1 : 0),
+                  duration: const Duration(milliseconds: 600),
+                  builder: (_, n, _) =>
+                      CustomPaint(painter: _FloorLightPainter(n)),
+                ),
               ),
-            ),
           ],
         ),
       ],

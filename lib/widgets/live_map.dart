@@ -13,9 +13,8 @@ import 'dash_card.dart';
 /// home screen keep working and it can't be moved by mistake while driving;
 /// + and − change the zoom, and a tap opens the navigation app.
 class LiveMap extends StatefulWidget {
-  const LiveMap({super.key, required this.night, this.zoomButtons = true});
+  const LiveMap({super.key, this.zoomButtons = true});
 
-  final bool night;
   final bool zoomButtons;
 
   /// Tests turn this off so no map pictures are fetched from the internet.
@@ -23,6 +22,11 @@ class LiveMap extends StatefulWidget {
 
   /// Shown until the first GPS fix: Colombo.
   static const fallback = LatLng(6.9271, 79.8612);
+
+  static void openNav() {
+    final pkg = AppSettings.instance.dockApp('nav');
+    if (pkg != null) NativeBridge.launch(pkg);
+  }
 
   @override
   State<LiveMap> createState() => _LiveMapState();
@@ -61,14 +65,8 @@ class _LiveMapState extends State<LiveMap> {
     if (_ready) _map.move(_here, _zoom);
   }
 
-  static void _openNav() {
-    final pkg = AppSettings.instance.dockApp('nav');
-    if (pkg != null) NativeBridge.launch(pkg);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final night = widget.night;
     return Stack(
       children: [
         Positioned.fill(
@@ -77,14 +75,12 @@ class _LiveMapState extends State<LiveMap> {
             options: MapOptions(
               initialCenter: _here,
               initialZoom: _zoom,
-              backgroundColor: night
-                  ? const Color(0xFF1B2230)
-                  : const Color(0xFFE8EAED),
+              backgroundColor: const Color(0xFFE8EAED),
               interactionOptions: const InteractionOptions(
                 flags: InteractiveFlag.none,
               ),
               onMapReady: () => _ready = true,
-              onTap: (_, _) => _openNav(),
+              onTap: (_, _) => LiveMap.openNav(),
             ),
             children: [
               if (LiveMap.loadTiles)
@@ -92,7 +88,6 @@ class _LiveMapState extends State<LiveMap> {
                   urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                   userAgentPackageName: 'lk.codezync.car_launcher',
                   maxNativeZoom: 19,
-                  tileBuilder: night ? darkModeTileBuilder : null,
                 ),
               ListenableBuilder(
                 listenable: _drive,
@@ -117,10 +112,7 @@ class _LiveMapState extends State<LiveMap> {
           listenable: _drive,
           builder: (context, _) => _drive.lastPosition != null
               ? const SizedBox()
-              : const Align(
-                  alignment: Alignment.center,
-                  child: _LocationChip(),
-                ),
+              : const Align(alignment: Alignment.center, child: LocationChip()),
         ),
         // Credit the map data, as OpenStreetMap asks.
         Positioned(
@@ -130,9 +122,7 @@ class _LiveMapState extends State<LiveMap> {
             '© OpenStreetMap contributors',
             style: TextStyle(
               fontSize: 11,
-              color: (night ? Colors.white : Colors.black).withValues(
-                alpha: 0.55,
-              ),
+              color: Colors.black.withValues(alpha: 0.55),
             ),
           ),
         ),
@@ -237,14 +227,17 @@ class MapCard extends StatelessWidget {
           color: (night ? Colors.white : Colors.black).withValues(alpha: 0.08),
         ),
       ),
-      child: LiveMap(night: night),
+      child: const LiveMap(),
     ),
   );
 }
 
 /// "Finding your location", or a button to allow location when it was refused.
-class _LocationChip extends StatelessWidget {
-  const _LocationChip();
+class LocationChip extends StatelessWidget {
+  const LocationChip({super.key, this.color});
+
+  /// Instead of the accent colour.
+  final Color? color;
 
   Future<void> _allow() async {
     final perm = await Geolocator.checkPermission();
@@ -274,7 +267,7 @@ class _LocationChip extends StatelessWidget {
             children: [
               Icon(
                 denied ? Icons.location_off_rounded : Icons.my_location_rounded,
-                color: accent,
+                color: color ?? accent,
               ),
               const SizedBox(width: 10),
               Text(

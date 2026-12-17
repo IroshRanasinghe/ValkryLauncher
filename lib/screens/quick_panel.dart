@@ -36,6 +36,26 @@ Future<void> showQuickPanel(BuildContext context) => showGeneralDialog<void>(
   ),
 );
 
+/// Opens the two apps chosen for split screen, or says where to choose them.
+Future<void> openSplitScreen(ScaffoldMessengerState messenger) async {
+  final s = AppSettings.instance;
+  final l = s.splitLeft, r = s.splitRight;
+  final ok =
+      l != null &&
+      r != null &&
+      !l.startsWith('builtin:') &&
+      !r.startsWith('builtin:') &&
+      await Extra.launchSplit(l, r);
+  if (ok) return;
+  messenger.showSnackBar(
+    const SnackBar(
+      content: Text(
+        'Choose two installed apps for split screen in Settings → Driving',
+      ),
+    ),
+  );
+}
+
 class QuickPanel extends StatefulWidget {
   const QuickPanel({super.key});
 
@@ -342,6 +362,15 @@ class _QuickPanelState extends State<QuickPanel> with WidgetsBindingObserver {
                           Icons.qr_code_2_rounded,
                           'Fuel QR',
                           () => _open(const FuelQrScreen()),
+                        ),
+                        _Shortcut(
+                          Icons.vertical_split_rounded,
+                          'Split screen',
+                          () {
+                            final messenger = ScaffoldMessenger.of(context);
+                            Navigator.pop(context);
+                            openSplitScreen(messenger);
+                          },
                         ),
                         _Shortcut(Icons.lock_rounded, 'Child lock', () {
                           Navigator.pop(context);

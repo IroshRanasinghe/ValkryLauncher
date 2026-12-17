@@ -1,4 +1,5 @@
 import 'package:car_launcher/screens/expressways_screen.dart';
+import 'package:car_launcher/screens/home_screen.dart';
 import 'package:car_launcher/screens/more_layouts.dart';
 import 'package:car_launcher/services/drive_tracker.dart';
 import 'package:car_launcher/services/expressways.dart';
@@ -88,5 +89,16 @@ void main() {
     await t.tap(find.text('Highway'));
     await t.pumpAndSettle();
     expect(find.byType(ExpresswaysScreen), findsOneWidget);
+  });
+
+  testWidgets('the Cockpit search bar opens the list', (t) async {
+    await shoot(t, 'layout_cockpit', prefs: {'layout': 'cockpit'});
+    await t.pumpWidget(const MaterialApp(home: HomeScreen(night: true)));
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.text('Highway'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(ExpresswaysScreen), findsOneWidget);
+    await t.pumpWidget(const SizedBox()); // stop timers
   });
 }

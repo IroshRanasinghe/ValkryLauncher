@@ -21,30 +21,6 @@ import 'more_layouts.dart';
 // Shared pieces
 // ===========================================================================
 
-const _months = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-const _days = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
-];
-
 /// Rebuilds every 5 seconds with the current time.
 class _Clock extends StatefulWidget {
   const _Clock({required this.builder});
@@ -77,9 +53,6 @@ class _ClockState extends State<_Clock> {
   @override
   Widget build(BuildContext context) => widget.builder(context, _now);
 }
-
-String _hm(DateTime t) =>
-    '${(t.hour % 12 == 0 ? 12 : t.hour % 12)}:${t.minute.toString().padLeft(2, '0')}';
 
 /// Speed number in a card: label, big figure, limit or trip underneath.
 class SpeedTile extends StatelessWidget {
@@ -565,92 +538,6 @@ class VerticalDock extends StatelessWidget {
 }
 
 const _gap = SizedBox(width: 12, height: 12);
-
-// ===========================================================================
-// Minimal: a huge clock and the date, a small car, speed underneath.
-// ===========================================================================
-
-class MinimalBody extends StatelessWidget {
-  const MinimalBody({super.key, required this.night});
-
-  final bool night;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    final w = WeatherService.instance;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          flex: 6,
-          child: _Clock(
-            builder: (context, now) => ListenableBuilder(
-              listenable: Listenable.merge([w, DriveTracker.instance]),
-              builder: (context, _) {
-                final (icon, label) = w.condition;
-                final drive = DriveTracker.instance;
-                return Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          _hm(now),
-                          style: t.displayLarge?.copyWith(
-                            fontSize: 150,
-                            fontWeight: FontWeight.w200,
-                            height: 1,
-                            letterSpacing: -4,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ),
-                    Text(
-                      '${_days[now.weekday - 1]} ${now.day} ${_months[now.month - 1]}',
-                      style: t.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Icon(icon, color: accent, size: 26),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${w.temp == null ? '--' : w.temp!.round()}°  $label',
-                          style: t.titleMedium?.copyWith(color: muted),
-                        ),
-                        const SizedBox(width: 22),
-                        Icon(Icons.speed_rounded, color: accent, size: 26),
-                        const SizedBox(width: 8),
-                        Text(
-                          Units.speed(drive.speedKmh),
-                          style: t.titleMedium?.copyWith(
-                            color: drive.overLimit ? alertRed : muted,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ),
-        Expanded(
-          flex: 4,
-          child: HomeCar(night: night, alignment: Alignment.center),
-        ),
-      ],
-    );
-  }
-}
 
 // ===========================================================================
 // Car beside map: car, speed and trip on the left; navigation on the right.

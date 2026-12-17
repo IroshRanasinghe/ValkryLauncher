@@ -77,22 +77,26 @@ class DockButton extends StatelessWidget {
           : Icon(slot.icon, size: 32),
       label: slot.label,
       active: activeDockSlot.value == slot.id,
-      onTap: () {
-        if (pkg != null) {
-          activeDockSlot.value = slot.id;
-          NativeBridge.launch(pkg);
-        } else if (slot.id == 'connect') {
-          activeDockSlot.value = slot.id;
-          NativeBridge.openBluetoothSettings();
-        } else {
-          _assign(context);
-        }
-      },
-      onLongPress: () => _assign(context),
+      onTap: () => open(context, slot),
+      onLongPress: () => assign(context, slot),
     );
   }
 
-  Future<void> _assign(BuildContext context) async {
+  /// Opens the slot's app, or asks for one when there is none.
+  static void open(BuildContext context, DockSlot slot) {
+    final pkg = AppSettings.instance.dockApp(slot.id);
+    if (pkg != null) {
+      activeDockSlot.value = slot.id;
+      NativeBridge.launch(pkg);
+    } else if (slot.id == 'connect') {
+      activeDockSlot.value = slot.id;
+      NativeBridge.openBluetoothSettings();
+    } else {
+      assign(context, slot);
+    }
+  }
+
+  static Future<void> assign(BuildContext context, DockSlot slot) async {
     final choice = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,

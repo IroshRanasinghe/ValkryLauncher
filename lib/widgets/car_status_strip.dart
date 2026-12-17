@@ -227,7 +227,11 @@ class _Chip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 17, color: color ?? accent),
+              Icon(
+                icon,
+                size: 17,
+                color: color ?? Theme.of(context).colorScheme.primary,
+              ),
               const SizedBox(width: 6),
               Text(
                 text,

@@ -15,6 +15,7 @@ import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.Settings
 import android.speech.RecognizerIntent
+import android.telephony.TelephonyManager
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -92,6 +93,17 @@ class MoreChannel(
     private val notifications get() = activity.getSystemService(NotificationManager::class.java)
 
     @SuppressLint("MissingPermission")
+    /** Mobile signal from 0 to 4, or -1 when there is no SIM card or it can't be read. */
+    private fun mobileSignal(): Int {
+        if (Build.VERSION.SDK_INT < 28) return -1
+        return try {
+            val tm = activity.getSystemService(TelephonyManager::class.java)
+            if (tm?.simState != TelephonyManager.SIM_STATE_READY) -1 else tm.signalStrength?.level ?: -1
+        } catch (_: Exception) {
+            -1
+        }
+    }
+
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "holdAudio" -> {
@@ -128,6 +140,7 @@ class MoreChannel(
                         "wifi" to (wifi?.isWifiEnabled ?: false),
                         "bluetooth" to (bt?.isEnabled ?: false),
                         "hasBluetooth" to (bt != null),
+                        "signal" to mobileSignal(),
                         "dnd" to (nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL),
                         "dndAccess" to nm.isNotificationPolicyAccessGranted,
                         "volume" to audio.getStreamVolume(AudioManager.STREAM_MUSIC),

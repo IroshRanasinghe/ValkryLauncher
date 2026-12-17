@@ -215,6 +215,7 @@ class GaugePainter extends CustomPainter {
 
     // Ticks + labels
     final labelStyle = TextStyle(
+      fontFamily: 'Roboto', // Android's own; names it for the screenshot tests
       color: fg.withValues(alpha: 0.5),
       fontSize: math.max(9, r * 0.085),
       fontWeight: FontWeight.w600,
@@ -620,9 +621,16 @@ class MusicCard extends StatelessWidget {
 
 /// Progress bar + elapsed / total time; ticks every second while playing.
 class MediaProgress extends StatefulWidget {
-  const MediaProgress({super.key, required this.np});
+  const MediaProgress({super.key, required this.np, this.color, this.bar});
 
   final NowPlaying np;
+
+  /// Instead of the accent colour.
+  final Color? color;
+
+  /// Drawn above the times instead of the line between them. It is given the
+  /// part of the song that has played, 0–1, and fills the height there is.
+  final Widget Function(double part)? bar;
 
   @override
   State<MediaProgress> createState() => _MediaProgressState();
@@ -675,8 +683,9 @@ class _MediaProgressState extends State<MediaProgress> {
     final total = np.duration;
     final pos = np.currentPosition;
     // Radio streams have no length: show a LIVE badge instead of a bar.
+    final bar = widget.bar;
     if (np.active && total == Duration.zero) {
-      return Row(
+      final live = Row(
         children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -696,6 +705,14 @@ class _MediaProgressState extends State<MediaProgress> {
           ),
         ],
       );
+      if (bar == null) return live;
+      return Column(
+        children: [
+          Expanded(child: bar(1)),
+          const SizedBox(height: 6),
+          live,
+        ],
+      );
     }
     final frac = total > Duration.zero
         ? (pos.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0)
@@ -704,6 +721,22 @@ class _MediaProgressState extends State<MediaProgress> {
       color: Theme.of(context).colorScheme.onSurfaceVariant,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
+    final end = Text(total > Duration.zero ? _fmt(total) : '--:--', style: t);
+    if (bar != null) {
+      return Column(
+        children: [
+          Expanded(child: bar(frac)),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Text(_fmt(pos), style: t),
+              const Spacer(),
+              end,
+            ],
+          ),
+        ],
+      );
+    }
     return Row(
       children: [
         Text(_fmt(pos), style: t),
@@ -714,7 +747,7 @@ class _MediaProgressState extends State<MediaProgress> {
             child: LinearProgressIndicator(
               value: frac,
               minHeight: 5,
-              color: accent,
+              color: widget.color ?? accent,
               backgroundColor: Theme.of(
                 context,
               ).colorScheme.onSurface.withValues(alpha: 0.12),
@@ -722,7 +755,7 @@ class _MediaProgressState extends State<MediaProgress> {
           ),
         ),
         const SizedBox(width: 8),
-        Text(total > Duration.zero ? _fmt(total) : '--:--', style: t),
+        end,
       ],
     );
   }

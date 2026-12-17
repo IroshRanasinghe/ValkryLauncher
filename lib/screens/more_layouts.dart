@@ -151,58 +151,6 @@ class _CalmWeather extends StatelessWidget {
   }
 }
 
-// ===========================================================================
-// Dashboard: infotainment style — "Where to?", next turn, music, speed.
-// ===========================================================================
-
-class DashboardBody extends StatelessWidget {
-  const DashboardBody({super.key, required this.night});
-
-  final bool night;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          flex: 4,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const WhereToCard(expressways: true),
-              const SizedBox(height: 14),
-              StreamBuilder<NavInfo>(
-                stream: NativeBridge.nav,
-                builder: (context, snap) => snap.data?.active == true
-                    ? NextTurnCard(nav: snap.data!)
-                    : const WeatherCard(compact: true),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          flex: 6,
-          child: Column(
-            children: [
-              const MusicCard(),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: HomeCar(night: night),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 14),
-        const Expanded(flex: 3, child: SpeedCard()),
-      ],
-    );
-  }
-}
-
 /// Quick destinations: the saved Home and Work, or places nearby.
 class WhereToCard extends StatelessWidget {
   const WhereToCard({super.key, this.expressways = false});
@@ -229,13 +177,13 @@ class WhereToCard extends StatelessWidget {
                 context,
                 'Home',
                 Icons.home_rounded,
-                () => _goSaved(context, AppSettings.instance.homeAddress),
+                () => goSaved(context, AppSettings.instance.homeAddress),
               ),
               _button(
                 context,
                 'Work',
                 Icons.work_rounded,
-                () => _goSaved(context, AppSettings.instance.workAddress),
+                () => goSaved(context, AppSettings.instance.workAddress),
               ),
               for (final (kind, icon) in _places)
                 _button(
@@ -304,7 +252,7 @@ class WhereToCard extends StatelessWidget {
   );
 
   /// Navigates to a saved address, or opens its setting when there is none.
-  static Future<void> _goSaved(BuildContext context, String address) async {
+  static Future<void> goSaved(BuildContext context, String address) async {
     if (address.isEmpty) {
       await Navigator.push(
         context,

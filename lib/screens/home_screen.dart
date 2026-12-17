@@ -21,8 +21,8 @@ import '../widgets/dock.dart';
 import '../widgets/door_status.dart';
 import '../widgets/message_popup.dart';
 import '../widgets/notice_banner.dart';
-import '../widgets/home_cards.dart';
 import 'apps_screen.dart';
+import 'cockpit_layouts.dart';
 import 'halo_layout.dart';
 import 'more_layouts.dart';
 import 'new_layouts.dart';
@@ -32,7 +32,6 @@ import 'phone_screen.dart';
 import 'quick_panel.dart';
 import 'settings_screen.dart';
 import 'widgets_layout.dart';
-import 'home_car.dart';
 import 'screensaver.dart';
 import 'setup_screen.dart';
 import 'settings_sheet.dart';
@@ -97,6 +96,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final night = widget.night;
+    final layout = AppSettings.instance.layout;
+    final wallpaper = AppSettings.instance.wallpaperPath;
     return PopScope(
       canPop: false, // a launcher never closes on Back
       child: Listener(
@@ -105,12 +106,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           body: AnimatedContainer(
             duration: const Duration(milliseconds: 600),
             decoration: BoxDecoration(
-              image: AppSettings.instance.wallpaperPath == null
+              image: wallpaper == null
                   ? null
                   : DecorationImage(
-                      image: FileImage(
-                        File(AppSettings.instance.wallpaperPath!),
-                      ),
+                      image: FileImage(File(wallpaper)),
                       fit: BoxFit.cover,
                       colorFilter: ColorFilter.mode(
                         Colors.black.withValues(
@@ -119,29 +118,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         BlendMode.darken,
                       ),
                     ),
-              gradient: AppSettings.instance.wallpaperPath != null
+              gradient: wallpaper != null
                   ? null
-                  : LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: night
-                          ? const [
-                              Color(0xFF0B0F17),
-                              Color(0xFF151B26),
-                              Color(0xFF07090D),
-                            ]
-                          : const [
-                              Color(0xFFF3F5F8),
-                              Color(0xFFE3E7EE),
-                              Color(0xFFC9CFD9),
-                            ],
-                    ),
+                  : night
+                  ? CockpitLook.nightBackground
+                  : CockpitLook.dayBackground,
             ),
             child: Stack(
               children: [
                 SafeArea(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+                    padding: layout.fullScreen
+                        ? EdgeInsets.zero
+                        : const EdgeInsets.fromLTRB(18, 8, 18, 12),
                     child: ListenableBuilder(
                       listenable: AppSettings.instance,
                       builder: (context, _) {
@@ -149,15 +138,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         // Layouts with a big centre piece use the slimmer clock and
                         // the dock with the music player built in.
                         final slim =
-                            layout == HomeLayout.halo ||
                             layout == HomeLayout.calm ||
-                            layout == HomeLayout.sport ||
-                            layout == HomeLayout.minimal;
+                            layout == HomeLayout.sport;
                         final key = ValueKey(layout);
+                        final pill = _SetupPill(
+                          color: CockpitLook.of(layout, night: night).accent,
+                        );
                         return Column(
                           children: [
-                            _TopBar(compact: slim),
-                            const SizedBox(height: 10),
+                            if (!layout.fullScreen) ...[
+                              _TopBar(compact: slim),
+                              const SizedBox(height: 10),
+                            ],
                             Expanded(
                               child: GestureDetector(
                                 behavior: HitTestBehavior.translucent,
@@ -185,13 +177,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                           milliseconds: 400,
                                         ),
                                         child: switch (layout) {
-                                          HomeLayout.classic => _ClassicBody(
+                                          HomeLayout.classic => ClassicBody(
                                             key: key,
                                             night: night,
+                                            pill: pill,
                                           ),
                                           HomeLayout.halo => HaloBody(
                                             key: key,
                                             night: night,
+                                            pill: pill,
                                           ),
                                           HomeLayout.calm => CalmBody(
                                             key: key,
@@ -200,6 +194,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                           HomeLayout.dashboard => DashboardBody(
                                             key: key,
                                             night: night,
+                                            pill: pill,
                                           ),
                                           HomeLayout.sport => SportBody(
                                             key: key,
@@ -212,6 +207,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                           HomeLayout.minimal => MinimalBody(
                                             key: key,
                                             night: night,
+                                            pill: pill,
                                           ),
                                           HomeLayout.carMap => CarBesideMapBody(
                                             key: key,
@@ -253,26 +249,51 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                             key: key,
                                             night: night,
                                           ),
+                                          HomeLayout.cockpit => CockpitBody(
+                                            key: key,
+                                            night: night,
+                                            pill: pill,
+                                          ),
+                                          HomeLayout.neon => NeonBody(
+                                            key: key,
+                                            night: night,
+                                            pill: pill,
+                                          ),
+                                          HomeLayout.skyline => SkylineBody(
+                                            key: key,
+                                            night: night,
+                                            pill: pill,
+                                          ),
+                                          HomeLayout.sideDock => SideDockBody(
+                                            key: key,
+                                            night: night,
+                                            pill: pill,
+                                          ),
                                         },
                                       ),
                                     ),
-                                    const Positioned(
-                                      right: 0,
-                                      bottom: 0,
-                                      child: _SetupPill(),
-                                    ),
-                                    const Positioned(
-                                      top: 0,
+                                    if (!layout.fullScreen)
+                                      const Positioned(
+                                        right: 0,
+                                        bottom: 0,
+                                        child: _SetupPill(),
+                                      ),
+                                    Positioned(
+                                      top: layout.fullScreen ? 56 : 0,
                                       left: 0,
                                       right: 0,
-                                      child: Column(
+                                      child: const Column(
                                         children: [CarAlert(), NoticeBanner()],
                                       ),
                                     ),
-                                    const Positioned(
-                                      left: 0,
-                                      bottom: 0,
-                                      child: MessagePopup(),
+                                    Positioned(
+                                      // Beside the dock that stands there.
+                                      left: layout == HomeLayout.sideDock
+                                          ? MediaQuery.sizeOf(context).width *
+                                                0.125
+                                          : 0,
+                                      bottom: layout.fullScreen ? 100 : 0,
+                                      child: const MessagePopup(),
                                     ),
                                   ],
                                 ),
@@ -280,13 +301,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             ),
                             // Side rail has its own dock standing on the right;
                             // Apps home and Parked show the dock's apps as a grid.
-                            if (layout != HomeLayout.sideRail &&
+                            if (!layout.fullScreen &&
+                                layout != HomeLayout.sideRail &&
                                 layout != HomeLayout.appsHome &&
                                 layout != HomeLayout.parked) ...[
                               const SizedBox(height: 10),
-                              layout == HomeLayout.halo ||
-                                      layout == HomeLayout.calm ||
-                                      layout == HomeLayout.minimal
+                              layout == HomeLayout.calm
                                   ? const HaloDock()
                                   : const ClassicDock(),
                             ],
@@ -307,7 +327,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
 /// "Finish setup · N left" reminder until every setup step is done.
 class _SetupPill extends StatelessWidget {
-  const _SetupPill();
+  const _SetupPill({this.color});
+
+  /// Instead of the accent colour.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -318,7 +341,7 @@ class _SetupPill extends StatelessWidget {
       builder: (context, _) {
         if (status.allDone || s.setupPillHidden) return const SizedBox();
         return Material(
-          color: accent,
+          color: color ?? accent,
           shape: const StadiumBorder(),
           clipBehavior: Clip.antiAlias,
           elevation: 6,
@@ -352,39 +375,6 @@ class _SetupPill extends StatelessWidget {
       },
     );
   }
-}
-
-class _ClassicBody extends StatelessWidget {
-  const _ClassicBody({super.key, required this.night});
-
-  final bool night;
-
-  /// Speed on the left, the car big in the middle, music and weather /
-  /// next turn stacked on the right.
-  @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const Expanded(flex: 3, child: SpeedCard()),
-      const SizedBox(width: 10),
-      Expanded(
-        flex: 7,
-        child: HomeCar(night: night, alignment: Alignment.center),
-      ),
-      const SizedBox(width: 10),
-      const Expanded(
-        flex: 3,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(child: MusicCard(compact: true)),
-            SizedBox(height: 12),
-            SideCard(),
-          ],
-        ),
-      ),
-    ],
-  );
 }
 
 class _TopBar extends StatefulWidget {
@@ -529,25 +519,7 @@ class _TopBarState extends State<_TopBar> {
                 _RoundButton(
                   icon: Icons.vertical_split_outlined,
                   tooltip: 'Split screen',
-                  onTap: () async {
-                    final l = s.splitLeft, r = s.splitRight;
-                    final ok =
-                        l != null &&
-                        r != null &&
-                        !l.startsWith('builtin:') &&
-                        !r.startsWith('builtin:') &&
-                        await Extra.launchSplit(l, r);
-                    if (!ok && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Choose two installed apps for split screen in '
-                            'Settings → Driving',
-                          ),
-                        ),
-                      );
-                    }
-                  },
+                  onTap: () => openSplitScreen(ScaffoldMessenger.of(context)),
                 ),
                 const SizedBox(width: 10),
                 _RoundButton(
@@ -619,7 +591,8 @@ class _RoundButton extends StatelessWidget {
 /// Runs what the user chose for a swipe on the home screen.
 Future<void> runGesture(BuildContext context, Swipe swipe) async {
   final s = AppSettings.instance;
-  final layouts = HomeLayout.values;
+  final layouts = HomeLayout.available;
+  final at = layouts.indexOf(s.layout);
   void open(Widget w) =>
       Navigator.push(context, MaterialPageRoute<void>(builder: (_) => w));
   switch (s.gesture(swipe)) {
@@ -649,9 +622,8 @@ Future<void> runGesture(BuildContext context, Swipe swipe) async {
     case GestureAction.childLock:
       ChildLock.instance.lock();
     case GestureAction.nextLayout:
-      s.layout = layouts[(s.layout.index + 1) % layouts.length];
+      s.layout = layouts[(at + 1) % layouts.length];
     case GestureAction.prevLayout:
-      s.layout =
-          layouts[(s.layout.index - 1 + layouts.length) % layouts.length];
+      s.layout = layouts[(at - 1 + layouts.length) % layouts.length];
   }
 }
