@@ -25,6 +25,7 @@ import 'settings_sheet.dart';
 import 'setup_screen.dart';
 import 'start_splash.dart';
 import 'steering_wheel_page.dart';
+import 'tyres_page.dart';
 import 'update_section.dart';
 
 enum SettingsSection {
@@ -36,6 +37,7 @@ enum SettingsSection {
   wheel('Steering wheel', Icons.adjust_rounded),
   service('Service', Icons.build_outlined),
   link('Doors & car data', Icons.sensors_rounded),
+  tyres('Tyres', Icons.tire_repair_rounded),
   camera('Reverse camera', Icons.videocam_outlined),
   phoneLink('CarPlay & Android Auto', Icons.phone_iphone_rounded),
   app('App', Icons.settings_outlined);
@@ -135,6 +137,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               SettingsSection.car => _CarPage(),
                               SettingsSection.wheel => SteeringWheelPage(),
                               SettingsSection.link => CarLinkPage(),
+                              SettingsSection.tyres => TyresPage(),
                               SettingsSection.camera => CameraSettingsPage(),
                               SettingsSection.phoneLink => PhoneLinkPage(),
                               SettingsSection.service => ServicePage(),
@@ -1035,7 +1038,9 @@ class _DrivingPage extends StatelessWidget {
           ),
           SettingsSwitch(
             title: 'Headlights reminder',
-            subtitle: 'A reminder at dusk when you\'re driving, once a day',
+            subtitle:
+                'A reminder at dusk when you\'re driving. Not shown while the '
+                'launcher can see that they\'re on.',
             value: s.lightsReminder,
             onChanged: (v) => s.lightsReminder = v,
           ),

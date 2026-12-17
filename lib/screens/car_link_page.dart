@@ -2,14 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../services/car_link.dart';
 import '../services/fault_codes.dart';
+import '../services/headlights.dart';
 import '../services/more_bridge.dart';
 import '../services/native_bridge.dart';
+import '../services/sense_bridge.dart';
 import '../services/settings.dart';
 import '../services/units.dart';
 import '../widgets/dash_card.dart';
 import '../widgets/door_status.dart';
+import 'headlights_setup.dart';
 import 'hybrid_screen.dart';
 import 'settings_screen.dart';
+import 'usb_picker.dart';
 
 /// Settings → Doors & car data.
 class CarLinkPage extends StatelessWidget {
@@ -20,7 +24,7 @@ class CarLinkPage extends StatelessWidget {
     final s = AppSettings.instance;
     final link = CarLink.instance;
     return ListenableBuilder(
-      listenable: link,
+      listenable: Listenable.merge([link, Headlights.instance]),
       builder: (context, _) {
         final source = s.carLinkSource;
         final bt =
@@ -33,7 +37,7 @@ class CarLinkPage extends StatelessWidget {
                 subtitle: switch (source) {
                   CarLinkSource.off => 'Door alerts are off',
                   CarLinkSource.obd =>
-                    'A Bluetooth or Wi-Fi OBD-II adapter (ELM327 type) in the port under '
+                    'A Bluetooth, Wi-Fi or USB OBD-II adapter (ELM327 type) in the port under '
                         'the dashboard. Gives engine data straight away; doors '
                         'need a door query for your car (below).',
                   CarLinkSource.module =>
@@ -54,14 +58,36 @@ class CarLinkPage extends StatelessWidget {
                 if (source == CarLinkSource.obd)
                   SettingsRow(
                     title: 'Adapter type',
-                    child: SettingsPills<bool>(
-                      values: const [false, true],
-                      selected: s.obdWifi,
-                      label: (w) => w ? 'Wi-Fi' : 'Bluetooth',
-                      onSelect: (w) => s.obdWifi = w,
+                    child: SettingsPills<ObdAdapter>(
+                      values: ObdAdapter.values,
+                      selected: s.obdAdapter,
+                      label: (a) => a.label,
+                      onSelect: (a) => s.obdAdapter = a,
                     ),
                   ),
-                if (source == CarLinkSource.obd && s.obdWifi)
+                if (source == CarLinkSource.obd &&
+                    s.obdAdapter == ObdAdapter.usb)
+                  SettingsRow(
+                    title: 'USB adapter',
+                    subtitle: s.obdUsbName ?? 'None chosen yet',
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FilledButton.icon(
+                        icon: const Icon(Icons.usb_rounded),
+                        label: const Text('Choose adapter'),
+                        onPressed: () async {
+                          final u = await pickUsbDevice(context, 'adapter');
+                          if (u == null) return;
+                          await Sense.usbAskAgain();
+                          final same = s.obdUsb == u.address;
+                          s.setObdUsb(u.address, u.name);
+                          if (same) await link.restart();
+                        },
+                      ),
+                    ),
+                  )
+                else if (source == CarLinkSource.obd &&
+                    s.obdAdapter == ObdAdapter.wifi)
                   SettingsRow(
                     title: 'Wi-Fi adapter',
                     subtitle:
@@ -123,6 +149,7 @@ class CarLinkPage extends StatelessWidget {
               ],
             ]),
             if (source != CarLinkSource.off) _doors(context, link, source),
+            _headlights(context, link, source),
             if (link.hasEngineData) _EngineData(link: link),
             if (link.hasEngineData) _Economy(link: link),
             if (link.state == LinkState.connected &&
@@ -136,6 +163,76 @@ class CarLinkPage extends StatelessWidget {
         );
       },
     );
+  }
+
+  Widget _headlights(BuildContext context, CarLink link, CarLinkSource source) {
+    final s = AppSettings.instance;
+    final on = Headlights.instance.on;
+    final learnt = s.lightSignal != null;
+    return SettingsGroup('Headlights', [
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          children: [
+            Icon(
+              Icons.highlight_rounded,
+              size: 34,
+              color: on == true ? const Color(0xFF2ECC71) : Colors.grey,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    switch (on) {
+                      true => 'Headlights are on',
+                      false => 'Headlights are off',
+                      null when learnt => 'Waiting for the head unit\'s signal',
+                      null => 'The launcher can\'t tell yet',
+                    },
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    on == null && !learnt
+                        ? 'Most head units react to the lights in some way. '
+                              'Show the launcher once and it will know.'
+                        : 'Used for the dusk reminder, the home screen and '
+                              'the "Follow car" theme',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            if (source == CarLinkSource.simulate)
+              OutlinedButton(
+                onPressed: link.toggleSimulatedLights,
+                child: const Text('Switch lights'),
+              )
+            else ...[
+              if (learnt)
+                TextButton(
+                  onPressed: () => s.lightSignal = null,
+                  child: const Text('Forget'),
+                ),
+              FilledButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => const HeadlightsSetup(),
+                ),
+                child: Text(learnt ? 'Teach again' : 'Teach'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ]);
   }
 
   Widget _doors(BuildContext context, CarLink link, CarLinkSource source) {
@@ -217,8 +314,8 @@ class CarLinkPage extends StatelessWidget {
           title: 'Door map',
           help:
               'Which bit of the reply is each door: byte.bit, counting bytes '
-              'from 0. Codes: FL FR RL RR BT (boot) HD (bonnet). Add "!" if '
-              'the bit is 0 when open.',
+              'from 0. Codes: FL FR RL RR BT (boot) HD (bonnet) LT (headlights). '
+              'Add "!" if the bit is 0 when open or on.',
           hint: 'e.g. FL=3.5 FR=3.4 RL=3.3 RR=3.2 BT=3.1',
           value: s.doorMap,
           onSave: (v) => s.doorMap = v,
@@ -379,7 +476,10 @@ class _Status extends StatelessWidget {
           TextButton.icon(
             icon: const Icon(Icons.refresh_rounded),
             label: const Text('Reconnect'),
-            onPressed: link.restart,
+            onPressed: () async {
+              await Sense.usbAskAgain();
+              await link.restart();
+            },
           ),
       ],
     );

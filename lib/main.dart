@@ -17,11 +17,13 @@ import 'services/child_lock.dart';
 import 'services/problem_log.dart';
 import 'services/app_update.dart';
 import 'services/drive_notices.dart';
+import 'services/headlights.dart';
 import 'services/licence.dart';
 import 'services/phone_link.dart';
 import 'services/drive_tracker.dart';
 import 'services/settings.dart';
 import 'services/speed_limits.dart';
+import 'services/tpms.dart';
 import 'services/trip_log.dart';
 import 'services/weather_service.dart';
 import 'services/wheel_bridge.dart';
@@ -73,6 +75,8 @@ Future<void> main() async {
   WeatherService.instance.start();
   CarStart.init();
   CarLink.instance.start();
+  Headlights.instance.start();
+  Tpms.instance.start();
   TripLog.instance.start();
   SpeedLimits.instance.start();
   DriveNotices.instance.start();
@@ -98,6 +102,7 @@ class CarLauncherApp extends StatelessWidget {
       listenable: Listenable.merge([
         AppSettings.instance,
         WeatherService.instance,
+        Headlights.instance,
         Licence.instance,
       ]),
       builder: (context, _) {
@@ -105,10 +110,12 @@ class CarLauncherApp extends StatelessWidget {
           ThemeChoice.day => false,
           ThemeChoice.night => true,
           ThemeChoice.auto => WeatherService.instance.isNight,
-          // The head unit's night mode, which most units tie to the
-          // headlights; it arrives as Android's dark mode.
+          // The headlights when the launcher can tell; otherwise the head
+          // unit's night mode, which most units tie to them. It arrives as
+          // Android's dark mode.
           ThemeChoice.followCar =>
-            MediaQuery.platformBrightnessOf(context) == Brightness.dark,
+            Headlights.instance.on ??
+                MediaQuery.platformBrightnessOf(context) == Brightness.dark,
         };
         return MaterialApp(
           title: 'Car Launcher',

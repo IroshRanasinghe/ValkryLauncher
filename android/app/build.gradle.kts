@@ -70,3 +70,8 @@ android {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // USB serial chips (FTDI, CP210x, PL2303, CH34x, CDC). MIT licence.
+    implementation("com.github.mik3y:usb-serial-for-android:3.12.0")
+}

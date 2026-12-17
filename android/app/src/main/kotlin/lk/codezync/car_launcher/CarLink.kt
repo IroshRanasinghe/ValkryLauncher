@@ -17,8 +17,8 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
- * Link to the car over Bluetooth (classic, serial), or over Wi-Fi when the
- * address is "tcp:host:port".
+ * Link to the car over Bluetooth (classic, serial), over Wi-Fi when the
+ * address is "tcp:host:port", or over a USB cable when it is "usb:vid:pid".
  *
  * mode "obd":    an ELM327-type OBD-II adapter. Polls standard engine data and,
  *                when a door query is configured, the car's door status.
@@ -43,9 +43,15 @@ class CarLink(private val context: Context, private val onEvent: (Map<String, An
     /** Custom commands for the hybrid battery; empty = standard PID 015B. */
     @Volatile private var hybridQuery: List<String> = emptyList()
 
-    @Volatile private var running = false
     @Volatile private var socket: Closeable? = null
-    private var thread: Thread? = null
+    @Volatile private var thread: Thread? = null
+
+    /**
+     * Asked by a connection's own thread: is it still the current one? A
+     * shared flag would let the old thread live on when a new connection
+     * starts right after it was stopped.
+     */
+    private val running get() = Thread.currentThread() === thread
 
     var lastState: Map<String, Any?> = mapOf("state" to "off")
         private set
@@ -65,20 +71,19 @@ class CarLink(private val context: Context, private val onEvent: (Map<String, An
         hybridQuery: List<String> = emptyList(),
     ) {
         disconnect()
-        running = true
         this.hybridQuery = hybridQuery
-        thread = Thread({ loop(address, mode, doorQuery, doorRestore) }, "car-link").apply {
-            isDaemon = true
-            start()
-        }
+        val t = Thread({ loop(address, mode, doorQuery, doorRestore) }, "car-link")
+        t.isDaemon = true
+        thread = t
+        t.start()
     }
 
     fun disconnect() {
-        running = false
+        val old = thread
+        thread = null
         try { socket?.close() } catch (_: Exception) {}
         socket = null
-        thread?.interrupt()
-        thread = null
+        old?.interrupt()
         emit(mapOf("state" to "off"))
     }
 
@@ -100,19 +105,21 @@ class CarLink(private val context: Context, private val onEvent: (Map<String, An
 
     private fun loop(address: String, mode: String, doorQuery: List<String>, doorRestore: List<String>) {
         while (running) {
+            var link: Link? = null
             try {
                 emit(mapOf("state" to "connecting"))
                 val s = open(address)
-                socket = s
+                link = s
                 if (!running) break // switched off while connecting
+                socket = s
                 if (mode == "module") runModule(s.input)
                 else runObd(s.input, s.output, doorQuery, doorRestore)
             } catch (e: Exception) {
                 if (!running) break
                 emit(mapOf("state" to "error", "error" to (e.message ?: e.javaClass.simpleName)))
             } finally {
-                try { socket?.close() } catch (_: Exception) {}
-                socket = null
+                try { link?.close() } catch (_: Exception) {}
+                if (running) socket = null
             }
             // Try again a little later (adapter unplugged, car off, ...).
             try { Thread.sleep(8000) } catch (_: InterruptedException) { break }
@@ -120,7 +127,55 @@ class CarLink(private val context: Context, private val onEvent: (Map<String, An
     }
 
     private fun open(address: String): Link =
-        if (address.startsWith("tcp:")) openWifi(address.removePrefix("tcp:")) else openBluetooth(address)
+        when {
+            address.startsWith("tcp:") -> openWifi(address.removePrefix("tcp:"))
+            address.startsWith("usb:") -> openUsb(address.removePrefix("usb:"))
+            else -> openBluetooth(address)
+        }
+
+    /** The speed that worked last time is tried first. */
+    private var usbBaud = 38400
+    private var usbAttempt = 0
+
+    /**
+     * USB adapters talk at different speeds, and any serial gadget could be
+     * plugged in, so it must answer like an ELM327 before it is used.
+     */
+    private fun openUsb(key: String): Link {
+        val port = UsbSerial.open(context, key, usbBaud, usbAttempt++)
+        if (running) socket = port
+        try {
+            for (baud in listOf(usbBaud, 38400, 115200, 9600, 500000).distinct()) {
+                if (!running) throw InterruptedException()
+                try { port.setBaud(baud) } catch (_: Exception) { continue }
+                port.input.poll(100)
+                port.output.write("\r".toByteArray()) // ends a half-typed command
+                port.input.poll(300)
+                Thread.sleep(100)
+                while (port.input.available() > 0) port.input.read()
+                port.output.write("ATI\r".toByteArray())
+                if (isElm(answer(port.input, 1500))) {
+                    usbBaud = baud
+                    usbAttempt-- // the right one: take it again next time
+                    return Link(port.input, port.output, port)
+                }
+            }
+        } catch (e: Exception) {
+            port.close()
+            throw e
+        }
+        port.close()
+        throw IllegalStateException("This USB device doesn't answer like an OBD adapter")
+    }
+
+    private fun answer(input: SerialInput, ms: Long): String {
+        val sb = StringBuilder()
+        val end = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < end && !sb.contains('>')) {
+            input.poll(100).forEach { sb.append((it.toInt() and 0xFF).toChar()) }
+        }
+        return sb.toString()
+    }
 
     /**
      * Wi-Fi adapters are a hotspot without internet. Android then prefers
@@ -135,7 +190,7 @@ class CarLink(private val context: Context, private val onEvent: (Map<String, An
             cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
         }
         val s = Socket()
-        socket = s // lets disconnect() stop a connection attempt
+        if (running) socket = s // lets disconnect() stop a connection attempt
         try {
             wifi?.bindSocket(s)
             s.tcpNoDelay = true
@@ -318,6 +373,15 @@ class CarLink(private val context: Context, private val onEvent: (Map<String, An
             IntArray(count) { hex.substring(it * 2, it * 2 + 2).toInt(16) }
         } catch (_: NumberFormatException) {
             null
+        }
+    }
+
+    companion object {
+        /** A readable answer that ends in the ELM327's ">" prompt. */
+        fun isElm(reply: String): Boolean {
+            val text = reply.replace("\u0000", "")
+            return text.trim().length > 1 && text.contains('>') &&
+                text.all { it in ' '..'~' || it == '\r' || it == '\n' }
         }
     }
 

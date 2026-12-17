@@ -7,12 +7,24 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../widgets/car_view.dart';
+import 'headlights.dart' show LightSignal;
 import 'native_bridge.dart';
+import 'tpms.dart' show PressureUnit, TpmsSource;
 import 'wheel_buttons.dart';
 
 /// followCar: dark whenever the head unit is in night mode (most units switch
 /// with the headlights). Kept last so saved choices keep their numbers.
 enum ThemeChoice { auto, day, night, followCar }
+
+/// How an OBD adapter is connected.
+enum ObdAdapter {
+  bluetooth('Bluetooth'),
+  wifi('Wi-Fi'),
+  usb('USB cable');
+
+  const ObdAdapter(this.label);
+  final String label;
+}
 
 enum HomeLayout {
   classic('Classic'),
@@ -439,9 +451,112 @@ class AppSettings extends ChangeNotifier {
   }
 
   /// The OBD adapter is a Wi-Fi hotspot rather than Bluetooth.
-  bool get obdWifi => _prefs.getBool('obdWifi') ?? false;
-  set obdWifi(bool v) {
-    _prefs.setBool('obdWifi', v);
+  // "obdWifi" was the choice before USB adapters were added.
+  ObdAdapter get obdAdapter =>
+      ObdAdapter.values.asNameMap()[_prefs.getString('obdAdapter')] ??
+      (_prefs.getBool('obdWifi') == true
+          ? ObdAdapter.wifi
+          : ObdAdapter.bluetooth);
+  set obdAdapter(ObdAdapter v) {
+    _prefs.setString('obdAdapter', v.name);
+    notifyListeners();
+  }
+
+  /// USB adapter ("vid:pid") and its name.
+  String? get obdUsb => _prefs.getString('obdUsb');
+  String? get obdUsbName => _prefs.getString('obdUsbName');
+  void setObdUsb(String address, String name) {
+    _prefs.setString('obdUsb', address);
+    _prefs.setString('obdUsbName', name);
+    notifyListeners();
+  }
+
+  // ---- Tyre pressure ----
+
+  TpmsSource get tpmsSource =>
+      TpmsSource.values.asNameMap()[_prefs.getString('tpmsSource')] ??
+      TpmsSource.off;
+  set tpmsSource(TpmsSource v) {
+    _prefs.setString('tpmsSource', v.name);
+    notifyListeners();
+  }
+
+  /// USB receiver ("vid:pid") and its name.
+  String? get tpmsUsb => _prefs.getString('tpmsUsb');
+  String? get tpmsUsbName => _prefs.getString('tpmsUsbName');
+  void setTpmsUsb(String address, String name) {
+    _prefs.setString('tpmsUsb', address);
+    _prefs.setString('tpmsUsbName', name);
+    notifyListeners();
+  }
+
+  /// Wheel name by sensor id.
+  Map<String, String> get tpmsSensors {
+    try {
+      return (jsonDecode(_prefs.getString('tpmsSensors') ?? '{}') as Map)
+          .cast<String, String>();
+    } catch (_) {
+      return {};
+    }
+  }
+
+  set tpmsSensors(Map<String, String> v) {
+    _prefs.setString('tpmsSensors', jsonEncode(v));
+    notifyListeners();
+  }
+
+  PressureUnit get pressureUnit =>
+      PressureUnit.values.asNameMap()[_prefs.getString('pressureUnit')] ??
+      PressureUnit.psi;
+  set pressureUnit(PressureUnit v) {
+    _prefs.setString('pressureUnit', v.name);
+    notifyListeners();
+  }
+
+  /// Warn below this, in kPa (180 kPa = 26 psi).
+  static const defaultLowKpa = 180.0;
+  double get tpmsLowFront => _prefs.getDouble('tpmsLowFront') ?? defaultLowKpa;
+  set tpmsLowFront(double v) {
+    _prefs.setDouble('tpmsLowFront', v);
+    notifyListeners();
+  }
+
+  double get tpmsLowRear => _prefs.getDouble('tpmsLowRear') ?? defaultLowKpa;
+  set tpmsLowRear(double v) {
+    _prefs.setDouble('tpmsLowRear', v);
+    notifyListeners();
+  }
+
+  bool get tpmsAlerts => _prefs.getBool('tpmsAlerts') ?? true;
+  set tpmsAlerts(bool v) {
+    _prefs.setBool('tpmsAlerts', v);
+    notifyListeners();
+  }
+
+  /// All four pressures on the home screen (a warning always shows).
+  bool get tpmsHome => _prefs.getBool('tpmsHome') ?? true;
+  set tpmsHome(bool v) {
+    _prefs.setBool('tpmsHome', v);
+    notifyListeners();
+  }
+
+  /// Last readings, shown until the sensors are heard again. Saved often, so
+  /// it doesn't notify.
+  String get tpmsLast => _prefs.getString('tpmsLast') ?? '{}';
+  set tpmsLast(String v) => _prefs.setString('tpmsLast', v);
+
+  // ---- Headlights ----
+
+  /// The head unit's value that follows the headlights, once learnt.
+  LightSignal? get lightSignal {
+    final v = _prefs.getStringList('lightSignal');
+    return v == null || v.length != 3 ? null : (key: v[0], on: v[1], off: v[2]);
+  }
+
+  set lightSignal(LightSignal? v) {
+    v == null
+        ? _prefs.remove('lightSignal')
+        : _prefs.setStringList('lightSignal', [v.key, v.on, v.off]);
     notifyListeners();
   }
 
@@ -625,6 +740,8 @@ class AppSettings extends ChangeNotifier {
         'widgetIds',
         'fuelQrPath',
         'childPin',
+        'tpmsLast',
+        'lightSignal',
         ...Licence.prefKeys,
       }.contains(k)) {
         continue;

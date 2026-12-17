@@ -54,6 +54,7 @@ class MainActivity : FlutterActivity() {
     private val carLink by lazy { CarLink(applicationContext) { carSink?.success(it) } }
     private var pendingBtPermission: MethodChannel.Result? = null
     private var extra: ExtraChannel? = null
+    private var sense: SenseChannel? = null
     private val sessionReceiver = AudioSessionReceiver()
 
     private fun hasBtPermission() = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
@@ -185,6 +186,7 @@ class MainActivity : FlutterActivity() {
         }
         MoreChannel(this, messenger, extra!!)
         UpdateChannel(this, messenger, extra!!)
+        sense = SenseChannel(this, messenger, extra!!)
         WheelKeys.attach(this, messenger)
         EventChannel(messenger, "car_launcher/visualizer").setStreamHandler(SoundBars(this))
 
@@ -215,12 +217,13 @@ class MainActivity : FlutterActivity() {
                 }
                 "btDevices" -> result.success(if (hasBtPermission()) carLink.bondedDevices() else emptyList())
                 "carLinkConnect" -> {
-                    val wifi = call.argument<String>("address")!!.startsWith("tcp:")
-                    if (!wifi && !hasBtPermission()) {
+                    val address = call.argument<String>("address")!!
+                    val bluetooth = !address.startsWith("tcp:") && !address.startsWith("usb:")
+                    if (bluetooth && !hasBtPermission()) {
                         result.success(false)
                     } else {
                         carLink.connect(
-                            call.argument<String>("address")!!,
+                            address,
                             call.argument<String>("mode") ?: "obd",
                             call.argument<List<String>>("doorQuery") ?: emptyList(),
                             call.argument<List<String>>("doorRestore") ?: emptyList(),
@@ -413,6 +416,7 @@ class MainActivity : FlutterActivity() {
         controller?.unregisterCallback(controllerCallback)
         tone?.release()
         carLink.disconnect()
+        sense?.stop()
         extra?.widgets?.stop()
         WheelKeys.detach()
         super.onDestroy()

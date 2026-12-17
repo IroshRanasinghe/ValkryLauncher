@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'drive_tracker.dart';
 import 'fault_codes.dart';
 import 'native_bridge.dart';
+import 'sense_bridge.dart';
 import 'settings.dart';
 
 enum Door {
@@ -40,8 +41,8 @@ enum EnergyFlow {
   final String detail;
 }
 
-/// Door status and engine data from the car, via a Bluetooth or Wi-Fi OBD adapter,
-/// a DIY door module, or a simulation for trying the screens out.
+/// Door status and engine data from the car, via a Bluetooth, Wi-Fi or USB OBD
+/// adapter, a DIY door module, or a simulation for trying the screens out.
 class CarLink extends ChangeNotifier {
   CarLink._();
 
@@ -83,6 +84,9 @@ class CarLink extends ChangeNotifier {
   /// Open doors. Only meaningful while [doorsKnown].
   final Set<Door> open = {};
   bool doorsKnown = false;
+
+  /// Headlights, on cars whose door map or module includes them ("LT").
+  bool? lights;
 
   /// Last raw door reply, shown in settings to help set up the door map.
   String? lastDoorRaw;
@@ -237,7 +241,8 @@ class CarLink extends ChangeNotifier {
     final config = [
       s.carLinkSource.name,
       s.carLinkAddress,
-      s.obdWifi,
+      s.obdAdapter.name,
+      s.obdUsb,
       s.obdHost,
       s.doorQuery,
       s.doorRestore,
@@ -278,6 +283,7 @@ class CarLink extends ChangeNotifier {
         tripLiters = 0.62;
         evKm = 4.1;
         doorsKnown = true;
+        lights = false;
         socHistory.clear();
         for (var i = 0; i < 60; i++) {
           _addSoc(52 + 6 * sin(i / 9));
@@ -285,8 +291,14 @@ class CarLink extends ChangeNotifier {
 
       case CarLinkSource.obd:
       case CarLinkSource.module:
-        final wifi = s.carLinkSource == CarLinkSource.obd && s.obdWifi;
-        final address = wifi ? 'tcp:${s.obdHost}' : s.carLinkAddress;
+        final adapter = s.carLinkSource == CarLinkSource.obd
+            ? s.obdAdapter
+            : ObdAdapter.bluetooth;
+        final address = switch (adapter) {
+          ObdAdapter.bluetooth => s.carLinkAddress,
+          ObdAdapter.wifi => 'tcp:${s.obdHost}',
+          ObdAdapter.usb => s.obdUsb == null ? null : 'usb:${s.obdUsb}',
+        };
         if (address == null) {
           state = LinkState.needsDevice;
           break;
@@ -294,7 +306,9 @@ class CarLink extends ChangeNotifier {
         state = LinkState.connecting;
         notifyListeners();
         try {
-          if (!wifi && !await NativeBridge.btPermission()) {
+          if (adapter == ObdAdapter.usb) await Sense.usbRemember(true);
+          if (adapter == ObdAdapter.bluetooth &&
+              !await NativeBridge.btPermission()) {
             state = LinkState.error;
             error = 'Bluetooth permission is off';
             break;
@@ -321,6 +335,13 @@ class CarLink extends ChangeNotifier {
     open.contains(d) ? open.remove(d) : open.add(d);
     notifyListeners();
     _updateBeeper();
+  }
+
+  /// Simulation only.
+  void toggleSimulatedLights() {
+    if (AppSettings.instance.carLinkSource != CarLinkSource.simulate) return;
+    lights = !(lights ?? false);
+    notifyListeners();
   }
 
   Timer? _simTimer;
@@ -376,6 +397,7 @@ class CarLink extends ChangeNotifier {
     pendingCodes = [];
     open.clear();
     doorsKnown = false;
+    lights = null;
     lastDoorRaw = null;
   }
 
@@ -401,6 +423,7 @@ class CarLink extends ChangeNotifier {
           state = LinkState.error;
           error = e['error'] as String?;
           doorsKnown = false;
+          lights = null;
         case 'off':
           // Ignore the "off" sent while switching connections.
           break;
@@ -466,6 +489,10 @@ class CarLink extends ChangeNotifier {
     final parts = RegExp(r'([A-Za-z]{2})\s*[=:]\s*([01])').allMatches(line);
     var any = false;
     for (final m in parts) {
+      if (m.group(1)!.toUpperCase() == 'LT') {
+        lights = m.group(2) == '1';
+        continue;
+      }
       final door = Door.values
           .where((d) => d.code == m.group(1)!.toUpperCase())
           .firstOrNull;
@@ -480,6 +507,10 @@ class CarLink extends ChangeNotifier {
   void _readDoorReply(String raw) {
     final bytes = replyBytes(raw);
     final map = parseDoorMap(AppSettings.instance.doorMap);
+    final lt = parseLightBit(AppSettings.instance.doorMap);
+    lights = bytes == null || lt == null || lt.byte >= bytes.length
+        ? null
+        : ((bytes[lt.byte] >> lt.bit) & 1 == 1) != lt.inverted;
     if (bytes == null || map.isEmpty) {
       doorsKnown = false;
       notifyListeners();
@@ -529,6 +560,21 @@ class CarLink extends ChangeNotifier {
       for (var i = 0; i < h.length; i += 2)
         int.parse(h.substring(i, i + 2), radix: 16),
     ];
+  }
+
+  /// The headlights' place in the door map ("LT=3.0").
+  static ({int byte, int bit, bool inverted})? parseLightBit(String s) {
+    final m = RegExp(
+      r'\bLT\s*=\s*(!?)(\d+)\.([0-7])',
+      caseSensitive: false,
+    ).firstMatch(s);
+    return m == null
+        ? null
+        : (
+            byte: int.parse(m.group(2)!),
+            bit: int.parse(m.group(3)!),
+            inverted: m.group(1) == '!',
+          );
   }
 
   static Map<Door, ({int byte, int bit, bool inverted})> parseDoorMap(

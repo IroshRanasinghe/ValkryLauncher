@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'drive_tracker.dart';
 import 'fuel_range.dart';
+import 'headlights.dart';
 import 'more_bridge.dart';
 import 'native_bridge.dart';
 import 'settings.dart';
@@ -42,6 +43,7 @@ class DriveNotices extends ChangeNotifier {
 
   DateTime? _drivingSince, _stoppedSince;
   String? _lightsShownOn;
+  DateTime? _lightsOffAt;
   bool _lowFuelShown = false;
 
   void show(Notice n, {Duration duration = const Duration(seconds: 20)}) {
@@ -103,7 +105,9 @@ class DriveNotices extends ChangeNotifier {
       }
     }
 
-    // Headlights at dusk, once a day.
+    // Headlights at dusk. Once a day when the launcher can't tell whether
+    // they're on; when it knows they're off, again every 15 minutes.
+    final lights = Headlights.instance.on;
     final sunset = WeatherService.instance.sunset;
     final today = '${now.year}-${now.month}-${now.day}';
     final dusk = sunset != null
@@ -112,17 +116,23 @@ class DriveNotices extends ChangeNotifier {
     if (s.lightsReminder &&
         moving &&
         d.speedKmh > 10 &&
-        dusk &&
-        now.hour >= 12 &&
-        _lightsShownOn != today) {
+        ((dusk && now.hour >= 12) ||
+            (lights == false && WeatherService.instance.isNight)) &&
+        (lights == null
+            ? _lightsShownOn != today
+            : !lights &&
+                  (_lightsOffAt == null ||
+                      now.difference(_lightsOffAt!) >=
+                          const Duration(minutes: 15)))) {
       _lightsShownOn = today;
+      _lightsOffAt = now;
       show(
-        const Notice(
+        Notice(
           id: 'lights',
           icon: Icons.highlight_rounded,
-          title: 'Headlights on?',
+          title: lights == false ? 'Headlights are off' : 'Headlights on?',
           text: 'It\'s getting dark. Lights help others see you.',
-          color: Color(0xFFFFB300),
+          color: const Color(0xFFFFB300),
         ),
       );
     }
@@ -188,6 +198,7 @@ class DriveNotices extends ChangeNotifier {
     _drivingSince = null;
     _stoppedSince = null;
     _lightsShownOn = null;
+    _lightsOffAt = null;
     _lowFuelShown = false;
     current = null;
   }

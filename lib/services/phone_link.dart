@@ -45,7 +45,12 @@ class PhoneLink {
 
   static void start() => NativeBridge.onPhoneLink(_onLink);
 
+  /// Makers of the serial chips in OBD cables and tyre receivers (FTDI,
+  /// Silicon Labs, Prolific, WCH): plugging one in is not a phone.
+  static const _serialChips = {0x0403, 0x10C4, 0x067B, 0x1A86};
+
   static Future<void> _onLink(Map<String, dynamic> e) async {
+    if (e['kind'] == 'usb' && _serialChips.contains(e['vendor'])) return;
     if (!AppSettings.instance.autoProjection) return;
     final last = _openedAt;
     if (last != null &&

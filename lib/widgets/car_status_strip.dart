@@ -6,12 +6,15 @@ import '../screens/trips_screen.dart';
 import '../services/car_link.dart';
 import '../services/drive_notices.dart';
 import '../services/fuel_range.dart';
+import '../services/headlights.dart';
 import '../services/settings.dart';
+import '../services/tpms.dart';
 import '../services/units.dart';
 import 'dash_card.dart';
+import 'tyre_view.dart';
 
 /// Small chips over the car: coolant, battery, fuel economy, check-engine
-/// light and service reminders. Shows only what is known.
+/// light, tyres, headlights and service reminders. Shows only what is known.
 class CarStatusStrip extends StatelessWidget {
   const CarStatusStrip({super.key});
 
@@ -20,7 +23,12 @@ class CarStatusStrip extends StatelessWidget {
     final link = CarLink.instance;
     final s = AppSettings.instance;
     return ListenableBuilder(
-      listenable: Listenable.merge([link, s]),
+      listenable: Listenable.merge([
+        link,
+        s,
+        Tpms.instance,
+        Headlights.instance,
+      ]),
       builder: (context, _) {
         final chips = <Widget>[];
         void open(SettingsSection section) => Navigator.push(
@@ -41,7 +49,30 @@ class CarStatusStrip extends StatelessWidget {
             ),
           );
         }
+        final tpms = Tpms.instance;
+        void tyres() => open(SettingsSection.tyres);
+        for (final w in tpms.troubled) {
+          chips.add(
+            _Chip(
+              icon: Icons.tire_repair_rounded,
+              text: tpms.describe(w),
+              color: tyreColor(tpms, w),
+              onTap: tyres,
+            ),
+          );
+        }
+        if (s.tpmsHome && tpms.hasReadings) chips.add(TyreBlock(onTap: tyres));
         final extras = s.homeCarData;
+        if (Headlights.instance.on == true) {
+          chips.add(
+            _Chip(
+              icon: Icons.highlight_rounded,
+              text: 'Lights on',
+              color: const Color(0xFF2ECC71),
+              onTap: carData,
+            ),
+          );
+        }
         if (link.coolant != null && (extras || (link.coolant ?? 0) >= 105)) {
           chips.add(
             link.coldEngine
