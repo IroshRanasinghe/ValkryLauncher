@@ -1,4 +1,5 @@
 // Shared setup for the golden (screenshot) tests.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:car_launcher/screens/home_screen.dart';
@@ -181,6 +182,7 @@ Future<void> shoot(
   bool navigating = false,
   Widget? screen,
   Future<void> Function()? before,
+  FutureOr<void> Function()? check,
   String? settingsSection,
   List<Object> apps = const [],
   Size? size,
@@ -241,5 +243,6 @@ Future<void> shoot(
     find.byType(MaterialApp),
     matchesGoldenFile('goldens/$name.png'),
   );
+  await check?.call();
   await tester.pumpWidget(const SizedBox()); // stop timers
 }

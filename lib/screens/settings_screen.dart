@@ -102,6 +102,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                     const Spacer(),
+                    if (section == SettingsSection.service) ...[
+                      const OdometerButton(),
+                      const SizedBox(width: 12),
+                    ],
                     IconButton.filledTonal(
                       iconSize: 30,
                       tooltip: 'Close',
