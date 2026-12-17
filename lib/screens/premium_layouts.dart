@@ -39,6 +39,7 @@ class _Stage extends StatelessWidget {
             color: AppSettings.instance.carColor,
             night: night,
             side: AppSettings.instance.carSide,
+            turn: AppSettings.instance.carTurn,
           ),
         ),
       ),

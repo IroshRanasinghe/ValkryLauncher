@@ -71,6 +71,8 @@ flutter:
   assets:
     - assets/cars/sedan/
     - assets/cars/aqua_photo/
+    - assets/cars/aqua_photo/grey_turn/
+    - assets/cars/aqua_photo/grey_move/
     - assets/icons/
 
   # To add assets to your application, add an assets section, like this:

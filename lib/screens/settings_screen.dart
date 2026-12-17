@@ -1525,7 +1525,7 @@ class _CarPageState extends State<_CarPage> {
               subtitle: s.carPhoto == null
                   ? 'Shown when you haven\'t added your own photo'
                   : 'Use the car at the top to change its colour or turn it. '
-                        'The home screen keeps the side you stop on.',
+                        'The home screen keeps the view you stop on.',
               child: const CarModelPicker(),
             ),
           ],

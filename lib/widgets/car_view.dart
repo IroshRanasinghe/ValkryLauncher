@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -30,6 +31,16 @@ enum CarSide {
   bool get isEnd => this == front || this == rear;
 }
 
+/// What the driver sees with the car turned to [angle]: a side, or the corner
+/// between two.
+String viewLabel(int angle) {
+  final a = angle % 360;
+  for (final side in CarSide.values) {
+    if (side.angle == a) return side.label;
+  }
+  return '${a < 180 ? 'Front' : 'Rear'} ${a < 90 || a > 270 ? 'right' : 'left'}';
+}
+
 /// Paints of the built-in Toyota Aqua photo (assets/cars/aqua_photo/).
 class AquaPaint {
   const AquaPaint(
@@ -37,6 +48,7 @@ class AquaPaint {
     this.label,
     this.color, {
     this.hasEnds = false,
+    this.turns = false,
     this.curve,
   });
   final String name;
@@ -45,6 +57,16 @@ class AquaPaint {
 
   /// Front and rear pictures exist for this paint.
   final bool hasEnds;
+
+  /// Pictures all the way round exist for this paint, so it turns smoothly.
+  final bool turns;
+
+  /// Degrees between those pictures.
+  static const turnStep = 5;
+
+  /// The picture nearest to [angle], in degrees from 0 up to 360.
+  static int nearestStep(num angle) =>
+      (angle / turnStep).round() * turnStep % 360;
 
   /// Turns the grey side photo into this paint; null for grey itself.
   final PaintCurve? curve;
@@ -66,6 +88,17 @@ class AquaPaint {
       curve: curve,
     );
   }
+
+  /// The picture of the car turned to [angle], a whole [turnStep]. Null for a
+  /// paint without them, and at the four sides: those have their own photos,
+  /// with lamps that light and wheels that turn.
+  AssetImage? turnImage(int angle) => !turns || angle % 90 == 0
+      ? null
+      : AssetImage('$_folder/${name}_turn/${'$angle'.padLeft(3, '0')}.webp');
+
+  /// The small picture for [angle], any whole degree, shown while turning.
+  String moveAsset(int angle) =>
+      '$_folder/${name}_move/${'$angle'.padLeft(3, '0')}.webp';
 
   static const _folder = 'assets/cars/aqua_photo';
   static const _photo = '$_folder/grey.webp';
@@ -162,7 +195,13 @@ const aquaPaints = <AquaPaint>[
       '38628cabc4daeefaffffffffffffffffff',
     ),
   ),
-  AquaPaint('grey', 'Gray metallic', Color(0xFF5E5E62), hasEnds: true),
+  AquaPaint(
+    'grey',
+    'Gray metallic',
+    Color(0xFF5E5E62),
+    hasEnds: true,
+    turns: true,
+  ),
   AquaPaint(
     'black',
     'Black mica',
@@ -192,6 +231,8 @@ class CarView extends StatelessWidget {
     required this.night,
     this.motion = CarMotion.still,
     this.side = CarSide.right,
+    this.turn,
+    this.moving,
     this.lights,
     this.example,
   });
@@ -204,6 +245,14 @@ class CarView extends StatelessWidget {
 
   /// The side of the built-in car to show. An own photo has only one.
   final CarSide side;
+
+  /// The angle to show between two sides, instead of [side]. Only for paints
+  /// with pictures all the way round.
+  final int? turn;
+
+  /// While the car is being turned: the small picture to draw instead, and
+  /// the exact angle it has reached, for its shadow.
+  final (ui.Image, double)? moving;
 
   /// Shows the built-in car's lamps on or off. Normally null: they follow the
   /// real headlights. An own photo has no lamps we could find.
@@ -261,19 +310,54 @@ class CarView extends StatelessWidget {
       );
     }
     final paint = example ?? aquaPaint(AppSettings.instance.carPhoto);
+    if (moving case (final picture, final angle)) {
+      return AspectRatio(
+        aspectRatio: _MovingAqua._w / _MovingAqua._h,
+        child: CustomPaint(
+          painter: _PhotoShadowPainter(_PhotoShadowPainter.widthAt(angle)),
+          child: RawImage(
+            image: picture,
+            fit: BoxFit.fill,
+            filterQuality: FilterQuality.medium,
+          ),
+        ),
+      );
+    }
+    final turn = this.turn;
+    final between = turn == null ? null : paint?.turnImage(turn);
+    if (turn != null && between != null) {
+      return Transform.flip(
+        flipX: false, // in the same place as the sides, see [id] below
+        child: _Photo(
+          image: between,
+          id: paint!.name,
+          flip: false,
+          shadowWidth: _PhotoShadowPainter.widthAt(turn),
+          lift: motion.lift / _MovingAqua._h,
+        ),
+      );
+    }
     if (paint != null) {
       final lamps = CarLamps(side: side, night: night, on: lights);
       final image = paint.imageFor(side);
-      final id = '${paint.name}_${side.isEnd ? side.name : 'side'}';
+      // One id for every view of a paint that turns smoothly: the last picture
+      // then stays on screen until the next has loaded, so the car never
+      // blinks.
+      final id = paint.turns
+          ? paint.name
+          : '${paint.name}_${side.isEnd ? side.name : 'side'}';
       if (side.isEnd) {
         // From the front or rear only the bumps of the road can be seen.
-        return _Photo(
-          image: image,
-          id: id,
-          flip: false,
-          shadowWidth: 0.47,
-          lift: motion.lift / _MovingAqua._h,
-          lamps: lamps,
+        return Transform.flip(
+          flipX: false,
+          child: _Photo(
+            image: image,
+            id: id,
+            flip: false,
+            shadowWidth: _PhotoShadowPainter.endWidth,
+            lift: motion.lift / _MovingAqua._h,
+            lamps: lamps,
+          ),
         );
       }
       return Transform.flip(
@@ -517,7 +601,16 @@ class _Photo extends StatelessWidget {
 class _PhotoShadowPainter extends CustomPainter {
   const _PhotoShadowPainter([this.width = sideWidth]);
 
-  static const sideWidth = 0.98;
+  static const sideWidth = 0.98, endWidth = 0.47;
+
+  /// For a car turned to [angle] degrees.
+  static double widthAt(num angle) {
+    final a = angle * math.pi / 180;
+    return math.min(
+      sideWidth,
+      sideWidth * math.cos(a).abs() + endWidth * math.sin(a).abs(),
+    );
+  }
 
   /// Share of the picture's width.
   final double width;
@@ -585,6 +678,7 @@ class CarStage extends StatefulWidget {
     required this.color,
     required this.night,
     this.side = CarSide.right,
+    this.turn,
     this.floorLight = true,
   });
 
@@ -593,6 +687,9 @@ class CarStage extends StatefulWidget {
 
   /// The side of the built-in car to show.
   final CarSide side;
+
+  /// The angle to show between two sides, see [CarView.turn].
+  final int? turn;
 
   /// The streak of light under the car; off when a layout draws its own.
   final bool floorLight;
@@ -702,6 +799,7 @@ class _CarStageState extends State<CarStage>
   /// An own photo has one side, whatever the built-in car was turned to.
   CarSide get _side =>
       _settings.carImagePath == null ? widget.side : CarSide.right;
+  int? get _turn => _settings.carImagePath == null ? widget.turn : null;
 
   /// Lit by the headlights, so not while they're known to be off.
   bool get _nightRoad =>
@@ -791,9 +889,14 @@ class _CarStageState extends State<CarStage>
       night: night,
       motion: _motion,
       side: _side,
+      turn: _turn,
     );
     final road =
-        CarStage.animate && _nightRoad && !_shown.isStopped && !_side.isEnd;
+        CarStage.animate &&
+        _nightRoad &&
+        !_shown.isStopped &&
+        !_side.isEnd &&
+        _turn == null;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

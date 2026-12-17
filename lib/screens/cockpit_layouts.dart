@@ -1299,6 +1299,7 @@ class _Car extends StatelessWidget {
               color: s.carColor,
               night: _Look.of(context).night,
               side: s.carSide,
+              turn: s.carTurn,
               floorLight: false,
             ),
           ),

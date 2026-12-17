@@ -1,13 +1,18 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
 import '../services/settings.dart';
 import 'car_view.dart';
 import 'dash_card.dart';
+import 'turn_pictures.dart';
 
 /// The built-in car in Settings: swipe it, or use the arrows, to turn it. The
-/// side it stops on is saved and shown on the home screen.
+/// view it stops on is saved and shown on the home screen.
+///
+/// A paint with pictures all the way round follows the finger and runs on a
+/// little when flicked. Other paints swing from one side to the next.
 class CarTurner extends StatefulWidget {
   const CarTurner({super.key, required this.night, this.heading});
 
@@ -26,7 +31,8 @@ class CarTurner extends StatefulWidget {
 
 class _CarTurnerState extends State<CarTurner>
     with SingleTickerProviderStateMixin {
-  static const _swipe = 70.0; // logical pixels that count as a swipe
+  /// The share of the car's width that counts as a swipe.
+  static const _swipe = 0.14;
 
   final _settings = AppSettings.instance;
   late final _turning = AnimationController(
@@ -45,13 +51,38 @@ class _CarTurnerState extends State<CarTurner>
   bool _swiped = false; // this swipe has already turned the car
   String? _cached; // paint whose pictures are loaded
 
+  // For paints that turn smoothly. The angle on screen; it can pass 360.
+  late double _angle = _settings.carAngle.toDouble();
+  double _spinFrom = 0, _spinTo = 0;
+  bool _spinning = false, _held = false;
+  TurnPictures? _pictures;
+
+  /// The sharp picture for where the car stops isn't loaded yet: the small
+  /// one stays meanwhile.
+  bool _sharpening = false;
+
+  /// One swipe across the whole car turns it this far.
+  static const _degreesAcross = 300.0;
+
+  /// How long a flicked car keeps turning.
+  static const _runOn = Duration(milliseconds: 700);
+
   List<CarSide> get _sides =>
       aquaPaint(_settings.carPhoto)?.sides ?? const [CarSide.right];
+
+  bool get _smooth => aquaPaint(_settings.carPhoto)?.turns ?? false;
 
   @override
   void initState() {
     super.initState();
-    _settings.addListener(_load);
+    _settings.addListener(_onSettings);
+    _turning.addListener(_onSpin);
+  }
+
+  void _onSettings() {
+    // Turned from somewhere else.
+    if (!_held && !_spinning) _angle = _settings.carAngle.toDouble();
+    _load();
   }
 
   @override
@@ -62,7 +93,8 @@ class _CarTurnerState extends State<CarTurner>
 
   @override
   void dispose() {
-    _settings.removeListener(_load);
+    _settings.removeListener(_onSettings);
+    _dropPictures();
     _curve.dispose();
     _turning.dispose();
     super.dispose();
@@ -72,10 +104,95 @@ class _CarTurnerState extends State<CarTurner>
   void _load() {
     final paint = aquaPaint(_settings.carPhoto);
     if (paint == null || paint.name == _cached) return;
+    _dropPictures();
     _cached = paint.name;
     for (final side in paint.sides) {
       precacheImage(paint.imageFor(side), context);
     }
+    if (paint.turns) _pictures = TurnPictures(paint, _angle);
+  }
+
+  void _dropPictures() {
+    _pictures?.dispose();
+    _pictures = null;
+  }
+
+  /// Turns smoothly to [angle], which is saved at once.
+  void _spin(double angle) {
+    _spinFrom = _angle;
+    _spinTo = angle;
+    _spinning = true;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _turning.value = 1;
+      _onSpin();
+    } else {
+      _turning
+        ..duration = _runOn
+        ..forward(from: 0);
+    }
+    final stop = AquaPaint.nearestStep(angle);
+    _settings.carAngle = stop;
+    _sharpen(stop);
+  }
+
+  /// Has the sharp picture ready by the time the car stops at [angle].
+  Future<void> _sharpen(int angle) async {
+    final image = aquaPaint(_settings.carPhoto)?.turnImage(angle);
+    if (image == null) {
+      _sharpening = false; // a side: loaded from the start
+      return;
+    }
+    _sharpening = true;
+    await precacheImage(image, context);
+    // Turned again meanwhile?
+    if (mounted && _settings.carAngle == angle) {
+      setState(() => _sharpening = false);
+    }
+  }
+
+  void _onSpin() {
+    if (!_spinning) return;
+    // Slows down evenly, starting at the speed the finger had.
+    final t = Curves.decelerate.transform(_turning.value);
+    setState(() {
+      _angle = _spinFrom + (_spinTo - _spinFrom) * t;
+      if (_turning.value == 1) {
+        _spinning = false;
+        _angle = AquaPaint.nearestStep(_spinTo).toDouble();
+      }
+    });
+  }
+
+  void _onDragStart(DragStartDetails _) {
+    _dragged = 0;
+    _swiped = false;
+    if (!_smooth) return;
+    _spinning = false;
+    _turning.stop();
+    _held = true;
+  }
+
+  double get _width => context.size?.width ?? _degreesAcross;
+
+  double _degrees(double pixels) => -pixels * _degreesAcross / _width;
+
+  void _onDragEnd(double speed) {
+    if (!_held) return;
+    _held = false;
+    final onward = _degrees(speed) * _runOn.inMilliseconds / 1000 / 2;
+    final end = _angle + onward.clamp(-180, 180);
+    _spin((end / AquaPaint.turnStep).round() * AquaPaint.turnStep.toDouble());
+  }
+
+  /// To the next side in this [direction].
+  void _arrow(int direction) {
+    if (!_smooth) return _turn(direction);
+    final from = AquaPaint.nearestStep(_settings.carAngle);
+    final side = direction > 0
+        ? (from ~/ 90 + 1) * 90
+        : ((from / 90).ceil() - 1) * 90;
+    final way = direction > 0 ? (side - _angle) % 360 : (_angle - side) % 360;
+    _spin(_angle + direction * way);
   }
 
   void _turn(int direction) {
@@ -84,6 +201,8 @@ class _CarTurnerState extends State<CarTurner>
     final next = (sides.indexOf(from) + direction) % sides.length;
     _from = from;
     _direction = direction;
+    _spinning = false;
+    _turning.duration = const Duration(milliseconds: 520);
     if (MediaQuery.disableAnimationsOf(context)) {
       _turning.value = 1;
     } else {
@@ -93,11 +212,24 @@ class _CarTurnerState extends State<CarTurner>
   }
 
   void _onDrag(DragUpdateDetails d) {
+    if (_held) {
+      setState(() => _angle += _degrees(d.delta.dx));
+      return;
+    }
     _dragged += d.delta.dx;
-    if (_swiped || _dragged.abs() < _swipe) return;
+    if (_swiped || _dragged.abs() < _swipe * _width) return;
     _swiped = true;
     _turn(_dragged < 0 ? 1 : -1);
   }
+
+  Widget _picture(CarSide side, int? turn, {(ui.Image, double)? moving}) =>
+      CarView(
+        color: _settings.carColor,
+        night: widget.night,
+        side: side,
+        turn: turn,
+        moving: moving,
+      );
 
   /// One side of the car, swung [away] (0 facing us, ±1 turned away).
   Widget _side(CarSide side, double away) => Opacity(
@@ -110,38 +242,54 @@ class _CarTurnerState extends State<CarTurner>
         transform: Matrix4.identity()
           ..setEntry(3, 2, -1 / 1100)
           ..rotateY(75 * math.pi / 180 * away),
-        child: CarView(
-          color: _settings.carColor,
-          night: widget.night,
-          side: side,
-        ),
+        child: _picture(side, null),
       ),
     ),
   );
+
+  /// The car at the angle it has turned to.
+  Widget _turned() {
+    final angle = AquaPaint.nearestStep(_angle);
+    _pictures?.angle = _angle;
+    final moving = _held || _spinning || _sharpening;
+    final picture = moving ? _pictures?.nearest : null;
+    return _picture(
+      CarSide.values.firstWhere(
+        (v) => v.angle == angle,
+        orElse: () => CarSide.right,
+      ),
+      angle % 90 == 0 ? null : angle,
+      moving: picture == null ? null : (picture, _angle),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([_settings, _turning]),
     builder: (context, _) {
       final side = _settings.carSide;
+      final label = _smooth
+          ? viewLabel(AquaPaint.nearestStep(_angle))
+          : side.label;
       final from = _from;
       final t = _curve.value;
       final scheme = Theme.of(context).colorScheme;
       final car = GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onHorizontalDragStart: (_) {
-          _dragged = 0;
-          _swiped = false;
-        },
+        onHorizontalDragStart: _onDragStart,
         onHorizontalDragUpdate: _onDrag,
+        onHorizontalDragEnd: (d) => _onDragEnd(d.primaryVelocity ?? 0),
+        onHorizontalDragCancel: () => _onDragEnd(0),
         child: Stack(
           children: [
-            if (_turning.isAnimating &&
+            if (_smooth)
+              _turned()
+            else if (_turning.isAnimating &&
                 from != null &&
                 from != side &&
                 _sides.contains(from))
               _side(from, -_direction * t),
-            _side(side, _direction * (1 - t)),
+            if (!_smooth) _side(side, _direction * (1 - t)),
           ],
         ),
       );
@@ -149,13 +297,13 @@ class _CarTurnerState extends State<CarTurner>
         tooltip: 'Turn back',
         iconSize: 32,
         icon: const Icon(Icons.chevron_left_rounded),
-        onPressed: () => _turn(-1),
+        onPressed: () => _arrow(-1),
       );
       final forward = IconButton.outlined(
         tooltip: 'Turn forward',
         iconSize: 32,
         icon: const Icon(Icons.chevron_right_rounded),
-        onPressed: () => _turn(1),
+        onPressed: () => _arrow(1),
       );
       final heading = widget.heading;
       if (heading != null) {
@@ -169,7 +317,7 @@ class _CarTurnerState extends State<CarTurner>
                 back,
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Text(side.label, style: const TextStyle(fontSize: 16)),
+                  child: Text(label, style: const TextStyle(fontSize: 16)),
                 ),
                 forward,
               ],
@@ -182,7 +330,7 @@ class _CarTurnerState extends State<CarTurner>
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          car,
+          AspectRatio(aspectRatio: CarTurner.pictureShape, child: car),
           const SizedBox(height: 8),
           Row(
             children: [
@@ -205,7 +353,7 @@ class _CarTurnerState extends State<CarTurner>
                           ),
                       ],
                     ),
-                    Text(side.label, style: const TextStyle(fontSize: 17)),
+                    Text(label, style: const TextStyle(fontSize: 17)),
                   ],
                 ),
               ),
@@ -214,7 +362,7 @@ class _CarTurnerState extends State<CarTurner>
           ),
           const SizedBox(height: 4),
           Text(
-            'Swipe to turn the car. The home screen keeps the side you stop on.',
+            'Swipe to turn the car. The home screen keeps the view you stop on.',
             textAlign: TextAlign.center,
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),

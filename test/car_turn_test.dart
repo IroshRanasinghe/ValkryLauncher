@@ -6,9 +6,11 @@ import 'package:car_launcher/screens/settings_screen.dart';
 import 'package:car_launcher/screens/start_splash.dart';
 import 'package:car_launcher/services/drive_tracker.dart';
 import 'package:car_launcher/services/settings.dart';
+import 'package:car_launcher/widgets/car_lamps.dart';
 import 'package:car_launcher/widgets/car_turner.dart';
 import 'package:car_launcher/widgets/car_view.dart';
 import 'package:car_launcher/widgets/painted_car.dart';
+import 'package:car_launcher/widgets/turn_pictures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -114,8 +116,84 @@ void main() {
     });
 
     test('an angle with no picture shows the right side', () async {
-      final s = await load({'carPhoto': 'grey', 'carAngle': 45});
+      final s = await load({'carPhoto': 'black', 'carAngle': 45});
       expect(s.carSide, CarSide.right);
+      expect(s.carTurn, isNull);
+    });
+
+    test('grey has a picture every 5 degrees between its sides', () {
+      final grey = aquaPaint('grey')!;
+      for (var a = 0; a < 360; a += AquaPaint.turnStep) {
+        final image = grey.turnImage(a);
+        if (a % 90 == 0) {
+          expect(image, isNull, reason: 'the side has its own photo');
+        } else {
+          expect(File(image!.assetName).existsSync(), isTrue, reason: '$a');
+        }
+      }
+      expect(aquaPaint('black')!.turnImage(45), isNull);
+    });
+
+    test('grey has a small picture for every degree', () {
+      for (var a = 0; a < 360; a++) {
+        final file = aquaPaint('grey')!.moveAsset(a);
+        expect(File(file).existsSync(), isTrue, reason: file);
+      }
+    });
+
+    testWidgets('small pictures load all round, then each degree nearby', (
+      t,
+    ) async {
+      await t.runAsync(() async {
+        final p = TurnPictures(aquaPaint('grey')!, 350);
+        expect(p.nearest, isNull);
+        Future<void> loaded(bool Function() done) async {
+          for (var i = 0; i < 200 && !done(); i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+          expect(done(), isTrue, reason: '${p.loaded.toList()}');
+        }
+
+        // Every fourth, and each degree from 326 round to 14.
+        bool near(int from, int to) =>
+            [for (var a = from; a <= to; a++) a % 360].every(p.loaded.contains);
+        await loaded(() => near(326, 374));
+        expect(
+          [for (var a = 0; a < 360; a += 4) a].every(p.loaded.contains),
+          isTrue,
+        );
+        expect(p.nearest!.width, 560);
+
+        p.angle = 180;
+        await loaded(() => near(156, 204));
+        expect(p.loaded, isNot(contains(351)), reason: 'given back');
+        expect(p.loaded.length, lessThan(150));
+        p.dispose();
+      });
+    });
+
+    test('the saved angle picks the nearest picture', () async {
+      for (final (saved, turn, side) in [
+        (45, 45, CarSide.right),
+        (47, 45, CarSide.right),
+        (88, null, CarSide.front),
+        (359, null, CarSide.right),
+        (-45, 315, CarSide.right),
+        (400, 40, CarSide.right),
+      ]) {
+        final s = await load({'carPhoto': 'grey', 'carAngle': saved});
+        expect(s.carTurn, turn, reason: '$saved');
+        expect(s.carSide, side, reason: '$saved');
+      }
+    });
+
+    test('every view has a name', () {
+      expect(viewLabel(0), 'Right side');
+      expect(viewLabel(45), 'Front right');
+      expect(viewLabel(90), 'Front');
+      expect(viewLabel(135), 'Front left');
+      expect(viewLabel(225), 'Rear left');
+      expect(viewLabel(315), 'Rear right');
     });
   });
 
@@ -133,6 +211,26 @@ void main() {
       expect(aqua('grey.webp'), findsNothing);
     });
 
+    testWidgets('shows the angle between two sides', (t) async {
+      await home(t, {'carPhoto': 'grey', 'carAngle': 45});
+      expect(aqua('grey_turn/045.webp'), findsWidgets);
+      expect(aqua('grey.webp'), findsNothing);
+      expect(mirrored(aqua('grey_turn/045.webp').first), findsNothing);
+      // No lamps: they are only measured for the four sides.
+      expect(find.byType(CarLamps), findsNothing);
+    });
+
+    testWidgets('between sides the car rides the bumps', (t) async {
+      CarStage.animate = true;
+      DriveTracker.instance.speedKmh = 50;
+      addTearDown(() => DriveTracker.instance.speedKmh = 0);
+      await home(t, {'carPhoto': 'grey', 'carAngle': 45, 'nightRoad': true});
+      await t.pump(const Duration(milliseconds: 100));
+      expect(aqua('grey_turn/045.webp'), findsWidgets);
+      expect(nightRoad, findsNothing);
+      await t.pumpWidget(const SizedBox());
+    });
+
     testWidgets('shows the left side as a mirrored right side', (t) async {
       await home(t, {'carPhoto': 'grey', 'carAngle': 180});
       expect(aqua('grey.webp'), findsWidgets);
@@ -147,7 +245,7 @@ void main() {
     testWidgets('an own photo is never turned', (t) async {
       await home(t, {
         'carPhoto': 'grey',
-        'carAngle': 180,
+        'carAngle': 45,
         'carImagePath': File('assets/icons/radio.png').absolute.path,
       });
       expect(anyAqua, findsNothing);
@@ -313,7 +411,7 @@ void main() {
     });
 
     testWidgets('one swipe turns one side, however long', (t) async {
-      final s = await turner(t, {'carPhoto': 'grey'});
+      final s = await turner(t, {'carPhoto': 'black'});
       await t.drag(find.byType(CarView), const Offset(-100, 0));
       await t.pumpAndSettle();
       expect(s.carAngle, 90);
@@ -323,7 +421,7 @@ void main() {
     });
 
     testWidgets('a tiny drag does not turn the car', (t) async {
-      final s = await turner(t, {'carPhoto': 'grey'});
+      final s = await turner(t, {'carPhoto': 'black'});
       await t.drag(find.byType(CarView), const Offset(-40, 0));
       await t.pumpAndSettle();
       expect(s.carAngle, 0);
@@ -342,7 +440,7 @@ void main() {
     });
 
     testWidgets('both sides show during a turn', (t) async {
-      await turner(t, {'carPhoto': 'grey'});
+      await turner(t, {'carPhoto': 'black'});
       await t.tap(find.byTooltip('Turn forward'));
       await t.pump();
       await t.pump(const Duration(milliseconds: 100));
@@ -362,6 +460,132 @@ void main() {
       await t.pump();
       expect(s.carAngle, 90);
       expect(find.byType(CarView), findsOneWidget);
+    });
+
+    testWidgets('grey follows the finger and stays where it stops', (t) async {
+      final s = await turner(t, {'carPhoto': 'grey'});
+      final car = find.byType(CarView);
+      final g = await t.startGesture(t.getCenter(car));
+      await g.moveBy(const Offset(-30, 0)); // past the touch slop
+      await t.pump();
+      final seen = <int?>{};
+      for (var i = 0; i < 12; i++) {
+        await g.moveBy(const Offset(-6.5, 0));
+        await t.pump(const Duration(milliseconds: 50));
+        seen.add(t.widget<CarView>(car).turn);
+      }
+      expect(seen.length, greaterThan(6), reason: 'turns step by step');
+      expect(s.carAngle, 0, reason: 'not saved while the finger is down');
+      // Held still, so it does not run on.
+      await t.pump(const Duration(milliseconds: 300));
+      await g.moveBy(Offset.zero, timeStamp: const Duration(seconds: 2));
+      await g.up(timeStamp: const Duration(seconds: 2));
+      await t.pumpAndSettle();
+      expect(s.carAngle, inInclusiveRange(30, 70));
+      expect(s.carAngle % AquaPaint.turnStep, 0);
+      expect(t.widget<CarView>(car).turn, s.carAngle);
+      expect(find.text('Front right'), findsOneWidget);
+    });
+
+    testWidgets('the last picture stays until the next one is loaded', (
+      t,
+    ) async {
+      await turner(t, {'carPhoto': 'grey'});
+      // Flutter keeps the old picture only while it is the same image widget.
+      final picture = t.state(find.byType(Image));
+      for (final angle in [0, 5, 90, 95, 180, 185, 270, 355]) {
+        AppSettings.instance.carAngle = angle;
+        await t.pump();
+        expect(t.state(find.byType(Image)), same(picture), reason: '$angle');
+      }
+    });
+
+    testWidgets('while it turns, every degree has its own picture', (t) async {
+      final s = await turner(t, {'carPhoto': 'grey'});
+      // Each picture needs real time to decode, then a pump to arrive.
+      Future<void> load() async {
+        for (var i = 0; i < 250; i++) {
+          await t.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 6)),
+          );
+          await t.pump();
+        }
+      }
+
+      await load();
+      await t.pump();
+      final car = find.byType(CarView);
+      expect(t.widget<CarView>(car).moving, isNull, reason: 'sharp at rest');
+      final g = await t.startGesture(t.getCenter(car));
+      await g.moveBy(const Offset(-30, 0));
+      await t.pump();
+      // A jump this big needs the pictures further on; a finger takes time.
+      await load();
+      final seen = <Object>[];
+      for (var i = 0; i < 10; i++) {
+        await g.moveBy(const Offset(-1.8, 0)); // about one degree
+        await t.pump();
+        // The picture itself: each rebuild gets the same one for an angle.
+        seen.add(t.widget<CarView>(car).moving!.$1);
+      }
+      expect(seen.toSet().length, greaterThanOrEqualTo(9));
+      await g.up();
+      await t.pump(const Duration(seconds: 1));
+      await load();
+      await t.pumpAndSettle();
+      expect(t.widget<CarView>(car).moving, isNull, reason: 'sharp again');
+      expect(s.carAngle % AquaPaint.turnStep, 0);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('a flick keeps turning a little', (t) async {
+      final s = await turner(t, {'carPhoto': 'grey'});
+      await t.fling(find.byType(CarView), const Offset(-80, 0), 800);
+      final saved = s.carAngle;
+      expect(saved, greaterThan(60), reason: 'saved as soon as it is let go');
+      await t.pumpAndSettle();
+      expect(s.carAngle, saved);
+      expect(
+        t.widget<CarView>(find.byType(CarView)).turn ?? s.carSide.angle,
+        saved,
+      );
+    });
+
+    testWidgets('swiping right turns grey the other way', (t) async {
+      final s = await turner(t, {'carPhoto': 'grey'});
+      await t.drag(find.byType(CarView), const Offset(60, 0));
+      await t.pumpAndSettle();
+      expect(s.carAngle, inInclusiveRange(270, 355));
+    });
+
+    testWidgets('arrows go from between sides to the next side', (t) async {
+      final s = await turner(t, {'carPhoto': 'grey', 'carAngle': 45});
+      await tap(t, 'Turn forward');
+      expect(s.carAngle, 90);
+      s.carAngle = 45;
+      await t.pumpAndSettle();
+      await tap(t, 'Turn back');
+      expect(s.carAngle, 0);
+      await tap(t, 'Turn back');
+      expect(s.carAngle, 270);
+    });
+
+    testWidgets('an arrow turns grey through the angles between', (t) async {
+      await turner(t, {'carPhoto': 'grey'});
+      await t.tap(find.byTooltip('Turn forward'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 150));
+      expect(find.byType(CarView), findsOneWidget);
+      expect(
+        t.widget<CarView>(find.byType(CarView)).turn,
+        inExclusiveRange(0, 90),
+      );
+      // A paint without those pictures is picked halfway.
+      AppSettings.instance.carPhoto = 'blue';
+      await t.pump();
+      expect(t.widget<CarView>(find.byType(CarView)).turn, isNull);
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
     });
 
     Future<void> carPage(WidgetTester t, Map<String, Object> prefs) async {
@@ -409,6 +633,14 @@ void main() {
       await t.pumpAndSettle();
       expect(AppSettings.instance.carSide, CarSide.front);
       await picture('settings_car_front');
+      await t.drag(find.byType(CarView), const Offset(-70, 0));
+      await t.pumpAndSettle();
+      expect(AppSettings.instance.carTurn, isNotNull);
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 500)),
+      );
+      await t.pumpAndSettle();
+      await picture('settings_car_between');
     });
 
     testWidgets('an own photo cannot be turned', (t) async {

@@ -105,3 +105,15 @@ Car picture
 
 - Swipe distance and fine tuning of the animation.
 - The exact styling of the arrows and dots, following the other settings controls.
+
+## Update: smooth turning for grey (2026-12-17)
+
+The driver wanted smooth rotation, not a flip between four sides. Grey metallic now has it; the other paints keep the behaviour above until they get pictures too.
+
+- 68 pictures in `assets/cars/aqua_photo/grey_turn/` (3.1 MB), one every 5 degrees, made by `tool/car_turn/render.py` from the app's own side, front and rear photos.
+- The car follows the finger: a swipe across its full width turns it 300 degrees. A flick runs on for 0.7 s. The arrows turn it to the next side.
+- The angle is saved when the finger lifts, to the nearest 5 degrees, and shown on every home layout with the car.
+- At exactly right, front, left and rear the original photos are used, so lamps and turning wheels work there as before. Between sides the car only rides the bumps: no turning wheels, lamps, nose dip or night road.
+- While it turns, a second set is shown: `grey_move/`, one small picture (560 px wide) for every degree, 5.1 MB. With the 5 degree set alone the car moved in visible steps. Blending neighbours was tried and dropped, as wheels and lamps showed double. `TurnPictures` loads every 4th degree first, then each degree near the car, and gives back those far away. Where the car stops, the sharp picture takes over.
+- Turning on the home screen was tried in three layouts and removed: swipes there keep running the driver's gestures.
+- The left side is the right side mirrored, and reflections are fixed to the paint.

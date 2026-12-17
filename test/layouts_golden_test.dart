@@ -45,7 +45,12 @@ void main() {
   });
 
   // The sides the driver can turn the car to.
-  for (final (side, angle) in [('front', 90), ('left', 180), ('rear', 270)]) {
+  for (final (side, angle) in [
+    ('front', 90),
+    ('left', 180),
+    ('rear', 270),
+    ('corner', 40),
+  ]) {
     for (final night in [true, false]) {
       final name = 'home_aqua_${side}_${night ? 'night' : 'day'}';
       testWidgets(name, (t) async {
