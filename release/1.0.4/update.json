@@ -1,0 +1,10 @@
+{
+  "versionName": "1.0.4",
+  "build": 5,
+  "notes": "New welcome screens, service screen with graphs, smoother turning wheels, 7-day trial and licence keys.",
+  "apks": {
+    "arm64-v8a": "car_launcher-1.0.4-arm64.apk",
+    "armeabi-v7a": "car_launcher-1.0.4-arm32.apk",
+    "universal": "car_launcher-1.0.4-universal.apk"
+  }
+}
