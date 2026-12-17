@@ -9,9 +9,16 @@ import 'dash_card.dart';
 /// The built-in car in Settings: swipe it, or use the arrows, to turn it. The
 /// side it stops on is saved and shown on the home screen.
 class CarTurner extends StatefulWidget {
-  const CarTurner({super.key, required this.night});
+  const CarTurner({super.key, required this.night, this.heading});
 
   final bool night;
+
+  /// Shown above the car with the arrows beside it, to save height. Without
+  /// it the arrows and a hint go under the car.
+  final Widget? heading;
+
+  /// Width / height of the built-in car pictures.
+  static const pictureShape = 1200 / 474;
 
   @override
   State<CarTurner> createState() => _CarTurnerState();
@@ -120,36 +127,66 @@ class _CarTurnerState extends State<CarTurner>
       final from = _from;
       final t = _curve.value;
       final scheme = Theme.of(context).colorScheme;
+      final car = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragStart: (_) {
+          _dragged = 0;
+          _swiped = false;
+        },
+        onHorizontalDragUpdate: _onDrag,
+        child: Stack(
+          children: [
+            if (_turning.isAnimating &&
+                from != null &&
+                from != side &&
+                _sides.contains(from))
+              _side(from, -_direction * t),
+            _side(side, _direction * (1 - t)),
+          ],
+        ),
+      );
+      final back = IconButton.outlined(
+        tooltip: 'Turn back',
+        iconSize: 32,
+        icon: const Icon(Icons.chevron_left_rounded),
+        onPressed: () => _turn(-1),
+      );
+      final forward = IconButton.outlined(
+        tooltip: 'Turn forward',
+        iconSize: 32,
+        icon: const Icon(Icons.chevron_right_rounded),
+        onPressed: () => _turn(1),
+      );
+      final heading = widget.heading;
+      if (heading != null) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(child: heading),
+                const SizedBox(width: 12),
+                back,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Text(side.label, style: const TextStyle(fontSize: 16)),
+                ),
+                forward,
+              ],
+            ),
+            const SizedBox(height: 8),
+            AspectRatio(aspectRatio: CarTurner.pictureShape, child: car),
+          ],
+        );
+      }
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onHorizontalDragStart: (_) {
-              _dragged = 0;
-              _swiped = false;
-            },
-            onHorizontalDragUpdate: _onDrag,
-            child: Stack(
-              children: [
-                if (_turning.isAnimating &&
-                    from != null &&
-                    from != side &&
-                    _sides.contains(from))
-                  _side(from, -_direction * t),
-                _side(side, _direction * (1 - t)),
-              ],
-            ),
-          ),
+          car,
           const SizedBox(height: 8),
           Row(
             children: [
-              IconButton.outlined(
-                tooltip: 'Turn back',
-                iconSize: 32,
-                icon: const Icon(Icons.chevron_left_rounded),
-                onPressed: () => _turn(-1),
-              ),
+              back,
               Expanded(
                 child: Column(
                   children: [
@@ -172,12 +209,7 @@ class _CarTurnerState extends State<CarTurner>
                   ],
                 ),
               ),
-              IconButton.outlined(
-                tooltip: 'Turn forward',
-                iconSize: 32,
-                icon: const Icon(Icons.chevron_right_rounded),
-                onPressed: () => _turn(1),
-              ),
+              forward,
             ],
           ),
           const SizedBox(height: 4),

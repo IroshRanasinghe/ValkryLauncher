@@ -12,11 +12,11 @@ import '../services/settings.dart';
 import '../services/trip_log.dart';
 import '../services/route_store.dart';
 import '../services/units.dart';
-import '../widgets/car_turner.dart';
 import '../widgets/car_view.dart';
 import '../widgets/dash_card.dart';
 import 'apps_screen.dart';
 import 'car_link_page.dart';
+import 'car_profile_card.dart';
 import 'equalizer_panel.dart';
 import 'gps_status_screen.dart';
 import 'licence_screen.dart';
@@ -378,7 +378,7 @@ class SettingsPills<T> extends StatelessWidget {
   /// The whole line: title (and subtitle) on the left, value on the right.
   Widget asRow(BuildContext context, String title, String? subtitle) => InkWell(
     borderRadius: BorderRadius.circular(12),
-    onTap: () => _choose(context, title),
+    onTap: () => _pick(context, title),
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 14),
       child: Row(
@@ -411,7 +411,7 @@ class SettingsPills<T> extends StatelessWidget {
     alignment: Alignment.centerLeft,
     child: InkWell(
       borderRadius: BorderRadius.circular(12),
-      onTap: () => _choose(context, null),
+      onTap: () => _pick(context, null),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
         child: _value(context),
@@ -419,8 +419,14 @@ class SettingsPills<T> extends StatelessWidget {
     ),
   );
 
-  Future<void> _choose(BuildContext context, String? title) async {
-    final picked = await showDialog<T>(
+  Future<void> _pick(BuildContext context, String? title) async {
+    final picked = await choose(context, title);
+    if (picked != null && picked != selected) onSelect(picked);
+  }
+
+  /// Opens the list of choices; null when closed without picking.
+  Future<T?> choose(BuildContext context, String? title) {
+    return showDialog<T>(
       context: context,
       builder: (context) {
         final size = MediaQuery.sizeOf(context);
@@ -483,7 +489,6 @@ class SettingsPills<T> extends StatelessWidget {
         );
       },
     );
-    if (picked != null && picked != selected) onSelect(picked);
   }
 }
 
@@ -556,7 +561,8 @@ const carBrands = [
   'Audi',
 ];
 
-Future<String?> _askText(
+/// Asks the driver to type one value. Null when cancelled.
+Future<String?> askText(
   BuildContext context,
   String title,
   String value,
@@ -602,12 +608,10 @@ class _TextRow extends StatelessWidget {
     required this.value,
     required this.hint,
     required this.onSave,
-    this.number = false,
   });
 
   final IconData icon;
   final String title, value, hint;
-  final bool number;
   final ValueChanged<String> onSave;
 
   @override
@@ -624,7 +628,7 @@ class _TextRow extends StatelessWidget {
     ),
     trailing: OutlinedButton(
       onPressed: () async {
-        final v = await _askText(context, title, value, hint, number: number);
+        final v = await askText(context, title, value, hint);
         if (v != null) onSave(v);
       },
       child: Text(value.isEmpty ? 'Set' : 'Change'),
@@ -1343,71 +1347,40 @@ class _StartPage extends StatelessWidget {
   }
 }
 
-class _CarPage extends StatelessWidget {
+class _CarPage extends StatefulWidget {
   const _CarPage();
+
+  @override
+  State<_CarPage> createState() => _CarPageState();
+}
+
+class _CarPageState extends State<_CarPage> {
+  final _pictureKey = GlobalKey();
+
+  void _showPicture() => Scrollable.ensureVisible(
+    _pictureKey.currentContext!,
+    duration: const Duration(milliseconds: 350),
+    curve: Curves.easeInOut,
+  );
 
   @override
   Widget build(BuildContext context) {
     final s = AppSettings.instance;
     return Column(
       children: [
-        SettingsGroup('Your car', [
-          SettingsRow(
-            title: 'Brand',
-            child: SettingsPills<String>(
-              values: [
-                ...carBrands,
-                if (s.carBrand.isNotEmpty && !carBrands.contains(s.carBrand))
-                  s.carBrand,
-                'Other…',
-              ],
-              selected: s.carBrand,
-              label: (b) => b,
-              onSelect: (b) async {
-                if (b != 'Other…') {
-                  s.carBrand = b;
-                  return;
-                }
-                final v = await _askText(
-                  context,
-                  'Car brand',
-                  s.carBrand,
-                  'e.g. Proton',
-                );
-                if (v != null && v.isNotEmpty) s.carBrand = v;
-              },
-            ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(left: 4, bottom: 8),
+                child: CardLabel('Your car'),
+              ),
+              CarProfileCard(onChangePicture: _showPicture),
+            ],
           ),
-          _TextRow(
-            icon: Icons.directions_car_rounded,
-            title: 'Model',
-            value: s.carModelName,
-            hint: 'e.g. Aqua, Vitz, Fit, Wagon R',
-            onSave: (v) => s.carModelName = v,
-          ),
-          _TextRow(
-            icon: Icons.calendar_month_rounded,
-            title: 'Year',
-            value: s.carYear,
-            hint: 'e.g. 2015',
-            number: true,
-            onSave: (v) => s.carYear = v,
-          ),
-          _TextRow(
-            icon: Icons.settings_suggest_rounded,
-            title: 'Engine size',
-            value: s.engineSize,
-            hint: 'e.g. 1500 cc or 1.5 L',
-            onSave: (v) => s.engineSize = v,
-          ),
-          _TextRow(
-            icon: Icons.pin_rounded,
-            title: 'Number plate',
-            value: s.carPlate,
-            hint: 'e.g. CAB-1234',
-            onSave: (v) => s.carPlate = v,
-          ),
-        ]),
+        ),
         SettingsGroup('You', [
           _TextRow(
             icon: Icons.person_rounded,
@@ -1456,21 +1429,7 @@ class _CarPage extends StatelessWidget {
             ),
           ),
         ]),
-        SettingsGroup('Car picture', [
-          if (s.hasCarPicture)
-            Center(
-              child: SizedBox(
-                width: 520,
-                child: s.carImagePath == null
-                    ? CarTurner(
-                        night: Theme.of(context).brightness == Brightness.dark,
-                      )
-                    : CarView(
-                        color: s.carColor,
-                        night: Theme.of(context).brightness == Brightness.dark,
-                      ),
-              ),
-            ),
+        SettingsGroup(key: _pictureKey, 'Car picture', [
           SettingsRow(
             title: 'Your own photo',
             subtitle:
@@ -1561,10 +1520,13 @@ class _CarPage extends StatelessWidget {
             ),
           ),
           if (s.carImagePath == null) ...[
-            const SettingsRow(
+            SettingsRow(
               title: 'Or a built-in picture',
-              subtitle: 'Shown when you haven\'t added your own photo',
-              child: CarModelPicker(),
+              subtitle: s.carPhoto == null
+                  ? 'Shown when you haven\'t added your own photo'
+                  : 'Swipe the car at the top to turn it. The home screen '
+                        'keeps the side you stop on.',
+              child: const CarModelPicker(),
             ),
             if (s.carPhoto != null)
               const SettingsRow(title: 'Paint', child: AquaPaintPicker()),
@@ -1663,7 +1625,7 @@ class _AppPage extends StatelessWidget {
                 AppSettings.instance.childPin = '';
                 return;
               }
-              final pin = await _askText(
+              final pin = await askText(
                 context,
                 'Choose a 4-digit PIN',
                 '',

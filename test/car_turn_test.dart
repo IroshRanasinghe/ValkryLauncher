@@ -400,11 +400,14 @@ void main() {
       await t.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 500)),
       );
+      await t.ensureVisible(find.byTooltip('Turn forward'));
+      await t.pumpAndSettle();
       await t.tap(find.byTooltip('Turn forward'));
       await t.pump();
       await t.pump(const Duration(milliseconds: 90));
       await picture('settings_car_turning');
       await t.pumpAndSettle();
+      expect(AppSettings.instance.carSide, CarSide.front);
       await picture('settings_car_front');
     });
 

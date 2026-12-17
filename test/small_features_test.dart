@@ -99,9 +99,10 @@ void main() {
     await t.pumpWidget(
       const MaterialApp(home: SettingsScreen(section: SettingsSection.car)),
     );
-    final row = find.widgetWithText(ListTile, 'Engine size');
-    await t.ensureVisible(row);
-    await t.tap(find.descendant(of: row, matching: find.text('Set')));
+    await t.ensureVisible(find.text('Engine size'));
+    await t.tap(find.text('Engine size'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Other…'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), '1500 cc');
     await t.tap(find.text('Save'));
