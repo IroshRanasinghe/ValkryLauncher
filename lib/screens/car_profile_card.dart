@@ -4,7 +4,9 @@ import '../services/settings.dart';
 import '../widgets/car_turner.dart';
 import '../widgets/car_view.dart';
 import '../widgets/dash_card.dart';
+import 'car_colour_screen.dart';
 import 'settings_screen.dart';
+import 'settings_sheet.dart';
 
 const _other = 'Other…';
 const _engineSizes = [660, 1000, 1200, 1300, 1500, 1800, 2000, 2500, 3000];
@@ -100,6 +102,8 @@ class _CarPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppSettings.instance;
     final night = Theme.of(context).brightness == Brightness.dark;
+    // Only the built-in car can be turned and painted.
+    final paint = s.carImagePath == null ? aquaPaint(s.carPhoto) : null;
     final name = _OneLine(
       s.carName.isEmpty ? 'Your car' : s.carName,
       const TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
@@ -110,7 +114,7 @@ class _CarPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          if (s.carImagePath == null && s.carPhoto != null)
+          if (paint != null)
             CarTurner(night: night, heading: name)
           else ...[
             name,
@@ -130,13 +134,22 @@ class _CarPanel extends StatelessWidget {
             runSpacing: 12,
             children: [
               _Plate(s),
+              if (paint != null)
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                  ),
+                  icon: PaintDot(paint.color, size: 22),
+                  label: const Text('Colour', style: TextStyle(fontSize: 16)),
+                  onPressed: () => CarColourScreen.open(context),
+                ),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(48, 48),
                 ),
                 icon: const Icon(Icons.photo_camera_back_outlined),
                 label: Text(
-                  s.hasCarPicture ? 'Change picture' : 'Add picture',
+                  s.hasCarPicture ? 'Picture' : 'Add picture',
                   style: const TextStyle(fontSize: 16),
                 ),
                 onPressed: onChangePicture,
@@ -429,10 +442,6 @@ class _ChoiceGridState extends State<_ChoiceGrid> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final onAccent =
-        ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
-        ? Colors.white
-        : Colors.black;
     return Dialog(
       child: ConstrainedBox(
         constraints: BoxConstraints(

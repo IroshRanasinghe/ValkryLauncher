@@ -51,44 +51,129 @@ class CarModelPicker extends StatelessWidget {
   }
 }
 
-/// Paint choice for the built-in Aqua photo; also sets the car colour the
-/// accent follows.
+/// Paint choice for the built-in Aqua photo, by name; also sets the car
+/// colour the accent follows.
 class AquaPaintPicker extends StatelessWidget {
-  const AquaPaintPicker({super.key});
+  const AquaPaintPicker({super.key, this.height});
+
+  /// Stretch the colours to fill this height when there is room to spare.
+  final double? height;
+
+  static const _gap = 10.0;
 
   @override
   Widget build(BuildContext context) {
     final s = AppSettings.instance;
-    return ListenableBuilder(
-      listenable: s,
-      builder: (context, _) => Wrap(
-        spacing: 14,
-        runSpacing: 14,
-        children: [
-          for (final p in aquaPaints)
-            Tooltip(
-              message: p.label,
-              child: GestureDetector(
-                onTap: () {
-                  s.carColor = p.color;
-                  s.carPhoto = p.name;
-                },
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: p.color,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      width: s.carPhoto == p.name ? 4 : 1,
-                      color: s.carPhoto == p.name ? accent : Colors.grey,
+    return LayoutBuilder(
+      builder: (context, box) {
+        final across = (box.maxWidth / 200).floor().clamp(1, 4);
+        final width = (box.maxWidth - _gap * (across - 1)) / across - 0.01;
+        final rows = (aquaPaints.length / across).ceil();
+        final room = ((height ?? 0) - _gap * (rows - 1)) / rows;
+        return ListenableBuilder(
+          listenable: s,
+          builder: (context, _) => Wrap(
+            spacing: _gap,
+            runSpacing: _gap,
+            children: [
+              for (final p in aquaPaints)
+                SizedBox(
+                  width: width,
+                  height: room.clamp(52, 72),
+                  child: _PaintTile(
+                    paint: p,
+                    selected: s.carPhoto == p.name,
+                    onTap: () {
+                      s.carColor = p.color;
+                      s.carPhoto = p.name;
+                    },
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _PaintTile extends StatelessWidget {
+  const _PaintTile({
+    required this.paint,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final AquaPaint paint;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected
+            ? accent.withValues(alpha: 0.18)
+            : scheme.onSurface.withValues(alpha: 0.06),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: selected
+              ? BorderSide(color: accent, width: 3)
+              : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                PaintDot(paint.color, size: 32),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      paint.label,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ),
-              ),
+                if (selected) ...[
+                  const SizedBox(width: 8),
+                  Icon(Icons.check_rounded, color: accent),
+                ],
+              ],
             ),
-        ],
+          ),
+        ),
       ),
     );
   }
+}
+
+/// A round sample of a paint, with an edge so black and white both show.
+class PaintDot extends StatelessWidget {
+  const PaintDot(this.color, {super.key, required this.size});
+
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      color: color,
+      shape: BoxShape.circle,
+      border: Border.all(color: Colors.grey, width: 1.5),
+    ),
+  );
 }

@@ -32,8 +32,8 @@ scrolls to the picture options.
 
 Files: `lib/widgets/car_turner.dart`, `test/car_profile_card_test.dart`
 
-- [ ] Test: with `heading`, the arrows sit above the car and still turn it.
-- [ ] Add `final Widget? heading` to `CarTurner`. When set: heading, arrows and
+- [x] Test: with `heading`, the arrows sit above the car and still turn it.
+- [x] Add `final Widget? heading` to `CarTurner`. When set: heading, arrows and
   side name in one row above the car; no dots and no help text.
 
 ## Task 2: `CarProfileCard`
@@ -44,13 +44,13 @@ Files: create `lib/screens/car_profile_card.dart`; modify
 
 Produces: `CarProfileCard({required VoidCallback onChangePicture})`.
 
-- [ ] Tests: each tile edits its setting; empty values; year grid opens at the
+- [x] Tests: each tile edits its setting; empty values; year grid opens at the
   saved year; engine choices; Review focus cases; own photo; narrow layout.
-- [ ] Build the card and the choice grid dialog.
+- [x] Build the card and the choice grid dialog.
 
 ## Task 3: place it on the page
 
-- [ ] Test: "Change picture" brings the picture options into view.
-- [ ] `_CarPage` becomes stateful, uses the card, and drops the old preview.
-- [ ] Update `car_turn_test.dart` where the layout moved; take new pictures in
+- [x] Test: "Change picture" brings the picture options into view.
+- [x] `_CarPage` becomes stateful, uses the card, and drops the old preview.
+- [x] Update `car_turn_test.dart` where the layout moved; take new pictures in
   wide, narrow, dark and light; run the whole test suite and `flutter analyze`.

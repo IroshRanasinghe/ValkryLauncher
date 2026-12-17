@@ -4,6 +4,13 @@ import '../services/settings.dart';
 
 /// The user's accent colour (Settings → Appearance → Accent colour).
 Color get accent => AppSettings.instance.accentColor;
+
+/// Black or white, whichever reads better on the accent colour.
+Color get onAccent =>
+    ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
+    ? Colors.white
+    : Colors.black;
+
 const alertRed = Color(0xFFE53935);
 
 /// Panel used everywhere: flat by default, or dark-glass / frosted-white.

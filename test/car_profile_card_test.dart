@@ -72,7 +72,7 @@ void main() {
       '2012',
       '1500CC',
       'CAB-1234',
-      'Change picture',
+      'Picture',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
@@ -182,7 +182,7 @@ void main() {
   testWidgets('Change picture brings the picture options into view', (t) async {
     await page(t, aqua);
     expect(find.text('Choose a photo').hitTestable(), findsNothing);
-    await tap(t, find.text('Change picture'));
+    await tap(t, find.text('Picture'));
     expect(find.text('Choose a photo').hitTestable(), findsOneWidget);
   });
 

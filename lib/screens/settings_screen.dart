@@ -1524,12 +1524,10 @@ class _CarPageState extends State<_CarPage> {
               title: 'Or a built-in picture',
               subtitle: s.carPhoto == null
                   ? 'Shown when you haven\'t added your own photo'
-                  : 'Swipe the car at the top to turn it. The home screen '
-                        'keeps the side you stop on.',
+                  : 'Use the car at the top to change its colour or turn it. '
+                        'The home screen keeps the side you stop on.',
               child: const CarModelPicker(),
             ),
-            if (s.carPhoto != null)
-              const SettingsRow(title: 'Paint', child: AquaPaintPicker()),
           ],
         ]),
       ],
