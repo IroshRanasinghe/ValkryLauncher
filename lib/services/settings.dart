@@ -359,6 +359,20 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Setup looked for a headlight signal and this head unit has none.
+  bool get setupNoLightSignal => _prefs.getBool('setupNoLightSignal') ?? false;
+  set setupNoLightSignal(bool v) {
+    _prefs.setBool('setupNoLightSignal', v);
+    notifyListeners();
+  }
+
+  /// Names of the setup steps the driver chose to skip.
+  Set<String> get setupSkipped => {...?_prefs.getStringList('setupSkipped')};
+  set setupSkipped(Set<String> v) {
+    _prefs.setStringList('setupSkipped', v.toList());
+    notifyListeners();
+  }
+
   /// "Finish setup" pill on the home screen was closed.
   bool get setupPillHidden => _prefs.getBool('setupPillHidden') ?? false;
   set setupPillHidden(bool v) {
@@ -742,6 +756,8 @@ class AppSettings extends ChangeNotifier {
         'childPin',
         'tpmsLast',
         'lightSignal',
+        'setupNoLightSignal',
+        'setupSkipped',
         ...Licence.prefKeys,
       }.contains(k)) {
         continue;

@@ -2,16 +2,27 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../services/drive_tracker.dart';
+import '../services/headlights.dart' show findLightSignal;
 import '../services/native_bridge.dart';
+import '../services/sense_bridge.dart';
 import '../services/settings.dart';
 import '../services/setup_status.dart';
 import '../widgets/car_view.dart';
 import '../widgets/dash_card.dart';
 import 'settings_sheet.dart';
 
-const _done = Color(0xFF34C759);
+const _done = Color(0xFF3DDC84);
+const _skipped = Color(0xFFFFB020);
 
-/// First-run setup: default home, location, now-playing access, car + theme.
+/// Setup is always dark, whatever the home screen's theme.
+const _background = LinearGradient(
+  begin: Alignment.topCenter,
+  end: Alignment.bottomCenter,
+  colors: [Color(0xFF12171F), Color(0xFF0D1017)],
+);
+
+/// First-run setup: default home, location, now-playing access, car + theme,
+/// headlights.
 /// Steps finished in Android settings are picked up when the user comes back.
 class SetupScreen extends StatefulWidget {
   const SetupScreen({super.key});
@@ -29,12 +40,23 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
   final _status = SetupStatus.instance;
   SetupStep _step = SetupStep.home;
 
+  /// Head unit values read with the lights off, on, off and on again.
+  final _readings = <Map<String, String>>[];
+  bool _reading = false;
+  bool _noSignal = false;
+
+  /// Teaching again although the headlight step is done.
+  bool _again = false;
+
+  /// Goes up when a check is dropped, so a late reading is ignored.
+  int _check = 0;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _status.refresh().then((_) {
-      if (mounted) setState(() => _step = _status.firstOpen ?? SetupStep.car);
+      if (mounted) setState(() => _step = _status.firstOpen ?? _step);
     });
   }
 
@@ -67,8 +89,64 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
     if (open == null || open == _step) {
       setState(() {}); // stay; the finish button shows
     } else {
-      setState(() => _step = open);
+      _go(open);
     }
+  }
+
+  void _go(SetupStep step) => setState(() {
+    if (step != _step) _resetLights();
+    _step = step;
+  });
+
+  void _resetLights() {
+    _check++;
+    _readings.clear();
+    _reading = _noSignal = _again = false;
+  }
+
+  /// Takes one reading; after the fourth, looks for what followed the lights.
+  Future<void> _readLights() async {
+    final check = _check;
+    setState(() => _reading = true);
+    // Some units react to the lights only after a moment.
+    await Future<void>.delayed(const Duration(seconds: 2));
+    Map<String, String> r;
+    try {
+      r = await Sense.signals();
+    } catch (_) {
+      r = {};
+    }
+    if (!mounted || check != _check) return;
+    _readings.add(r);
+    if (_readings.length < 4) {
+      setState(() => _reading = false);
+      return;
+    }
+    final found = findLightSignal(_readings);
+    if (found == null) {
+      setState(() {
+        _reading = false;
+        _noSignal = true;
+      });
+      return;
+    }
+    final s = AppSettings.instance;
+    s.lightSignal = found;
+    s.setupNoLightSignal = false;
+    // Day and Night were picked on purpose; leave those alone.
+    if (s.theme == ThemeChoice.auto) s.theme = ThemeChoice.followCar;
+    _resetLights();
+    await _recheck();
+  }
+
+  Future<void> _acceptNoSignal() async {
+    // A signal learnt earlier stays in use.
+    if (AppSettings.instance.lightSignal == null) {
+      AppSettings.instance.setupNoLightSignal = true;
+    }
+    _resetLights();
+    await _recheck();
+    if (mounted) _next();
   }
 
   void _close() {
@@ -78,25 +156,45 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: ListenableBuilder(
-            listenable: _status,
-            builder: (context, _) => Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  width: 360,
-                  child: _StepList(
-                    current: _step,
-                    onPick: (s) => setState(() => _step = s),
-                  ),
+    final base = Theme.of(context);
+    return Theme(
+      data: ThemeData(
+        useMaterial3: true,
+        fontFamily: base.textTheme.bodyMedium?.fontFamily,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: accent,
+          brightness: Brightness.dark,
+          primary: accent,
+          onSurface: Colors.white,
+          onSurfaceVariant: const Color(0xFFA3A8B0),
+        ),
+        scaffoldBackgroundColor: const Color(0xFF0D1017),
+      ),
+      child: Scaffold(
+        body: DecoratedBox(
+          decoration: const BoxDecoration(gradient: _background),
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: ListenableBuilder(
+                listenable: _status,
+                builder: (context, _) => Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      width: 290,
+                      child: _StepList(current: _step, onPick: _go),
+                    ),
+                    const SizedBox(width: 32),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(0, 4, 12, 6),
+                        child: Builder(builder: _content),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 32),
-                Expanded(child: _content(context)),
-              ],
+              ),
             ),
           ),
         ),
@@ -107,9 +205,10 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
   Widget _content(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    final done = _status.isDone(_step);
+    final done = _status.isDone(_step) && !_again;
     final page = _page(_step);
-    final last = _status.allDone;
+    final last = _status.allDone && !_again;
+    final quiet = TextButton.styleFrom(foregroundColor: muted);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -118,13 +217,14 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
           children: [
             Text(
               'Step ${_step.index + 1} of ${SetupStep.values.length}',
-              style: t.titleMedium?.copyWith(
+              style: t.labelMedium?.copyWith(
                 color: accent,
                 fontWeight: FontWeight.w600,
               ),
             ),
             const Spacer(),
             TextButton(
+              style: quiet,
               onPressed: _close,
               child: Text(last ? 'Close' : 'Finish later'),
             ),
@@ -133,14 +233,30 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
         const SizedBox(height: 8),
         Text(
           page.title,
-          style: t.displaySmall?.copyWith(fontWeight: FontWeight.w800),
+          style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
         ),
-        const SizedBox(height: 10),
-        Text(page.body, style: t.titleMedium?.copyWith(color: muted)),
-        const SizedBox(height: 22),
+        const SizedBox(height: 8),
+        Text(page.body, style: t.bodyMedium?.copyWith(color: muted)),
+        const SizedBox(height: 14),
         Expanded(
           child: SingleChildScrollView(
-            child: done && _step != SetupStep.car
+            child: done && _step == SetupStep.headlights
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _LightsDone(onAgain: () => setState(() => _again = true)),
+                      if (_status.lightsKnown) ...[
+                        const SizedBox(height: 14),
+                        Text(
+                          'Try it: this car lights up with your headlights.',
+                          style: t.bodyMedium?.copyWith(color: muted),
+                        ),
+                        const SizedBox(height: 8),
+                        const _ExampleCar(),
+                      ],
+                    ],
+                  )
+                : done && _step != SetupStep.car
                 ? const _DoneBox()
                 : page.detail,
           ),
@@ -156,19 +272,42 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
               _BigButton(label: page.action, onTap: page.onAction),
             const SizedBox(width: 16),
             if (!done && !last)
-              TextButton(onPressed: _skip, child: const Text('Skip for now')),
+              TextButton(
+                style: quiet,
+                onPressed: _noSignal
+                    ? () => setState(_restartLights)
+                    : _again
+                    ? () => setState(_resetLights)
+                    : _skip,
+                child: Text(
+                  _noSignal
+                      ? 'Try again'
+                      : _again
+                      ? 'Cancel'
+                      : _step == SetupStep.headlights
+                      ? 'Not in the car'
+                      : 'Skip for now',
+                ),
+              ),
           ],
         ),
       ],
     );
   }
 
+  void _restartLights() {
+    final again = _again;
+    _resetLights();
+    _again = again;
+  }
+
   void _skip() {
+    _status.skip(_step);
     final after = SetupStep.values.skip(_step.index + 1).firstOrNull;
     if (after == null) {
       _close();
     } else {
-      setState(() => _step = after);
+      _go(after);
     }
   }
 
@@ -225,7 +364,59 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
         _recheck().then((_) => _next());
       },
     ),
+    SetupStep.headlights => _lightsPage(),
   };
+
+  _Page _lightsPage() {
+    if (_status.isDone(SetupStep.headlights) && !_again) {
+      return _Page(
+        title: 'Headlights',
+        body: 'Used for the dusk reminder and the "Follow car" theme.',
+        detail: const SizedBox(),
+        action: 'Next',
+        onAction: _next,
+      );
+    }
+    if (_noSignal) {
+      return _Page(
+        title: 'No signal found',
+        body:
+            'Nothing your player shares with apps followed the headlights. '
+            'The wire may not be connected, or the maker keeps it private.',
+        detail: const _Instructions([
+          'Auto theme still goes dark after sunset',
+          'The dusk reminder still works by the time of sunset',
+        ]),
+        action: 'Continue without it',
+        onAction: _acceptNoSignal,
+      );
+    }
+    final n = _readings.length;
+    final on = n.isOdd;
+    final state = on ? 'ON' : 'OFF';
+    return _Page(
+      title: n < 2
+          ? 'Switch your headlights $state'
+          : 'Once more: headlights $state',
+      body: switch (n) {
+        0 =>
+          'Park first, with the car on or in accessory mode. We will find '
+              'the signal your player gets from the headlights.',
+        1 => 'Use the low beam, not "auto".',
+        _ => 'A second round makes sure it really is the headlights.',
+      },
+      detail: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _LightsProgress(taken: n, reading: _reading),
+          const SizedBox(height: 14),
+          _ExampleCar(lights: on),
+        ],
+      ),
+      action: on ? 'Lights are on' : 'Lights are off',
+      onAction: _reading ? null : _readLights,
+    );
+  }
 
   Future<void> _allowLocation() async {
     if (_status.gpsOff) {
@@ -255,7 +446,7 @@ class _Page {
   final String body;
   final Widget detail;
   final String action;
-  final VoidCallback onAction;
+  final VoidCallback? onAction;
 }
 
 // ---------------------------------------------------------------------------
@@ -271,6 +462,7 @@ class _StepList extends StatelessWidget {
     SetupStep.location: ('Turn on GPS', 'Speed, trip and weather'),
     SetupStep.music: ('Allow now playing', 'Music on your home screen'),
     SetupStep.car: ('Pick your car', 'Model, colour and theme'),
+    SetupStep.headlights: ('Set up headlights', 'Goes dark with your lights'),
   };
 
   @override
@@ -281,99 +473,117 @@ class _StepList extends StatelessWidget {
     final total = SetupStep.values.length;
     final doneCount = total - status.remaining;
     return DashCard(
-      padding: 20,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(16),
+      padding: 14,
+      // Scrolls on short screens.
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(Icons.speed_rounded, color: accent, size: 24),
                 ),
-                child: Icon(Icons.speed_rounded, color: accent, size: 32),
-              ),
-              const SizedBox(width: 14),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Car Launcher',
-                    style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                  Text(
-                    '$doneCount of $total done',
-                    style: t.bodyMedium?.copyWith(color: muted),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: doneCount / total),
-              duration: const Duration(milliseconds: 400),
-              builder: (_, v, _) => LinearProgressIndicator(
-                value: v,
-                minHeight: 5,
-                color: accent,
-                backgroundColor: muted.withValues(alpha: 0.2),
+                const SizedBox(width: 14),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Car Launcher',
+                      style: t.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      '$doneCount of $total done',
+                      style: t.bodySmall?.copyWith(color: muted),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: doneCount / total),
+                duration: const Duration(milliseconds: 400),
+                builder: (_, v, _) => LinearProgressIndicator(
+                  value: v,
+                  minHeight: 5,
+                  color: accent,
+                  backgroundColor: muted.withValues(alpha: 0.2),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 16),
-          for (final s in SetupStep.values)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Material(
-                color: s == current
-                    ? Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withValues(alpha: 0.07)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(16),
-                child: InkWell(
+            const SizedBox(height: 10),
+            for (final s in SetupStep.values)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Material(
+                  color: s == current
+                      ? Theme.of(
+                          context,
+                        ).colorScheme.onSurface.withValues(alpha: 0.07)
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
-                  onTap: () => onPick(s),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      children: [
-                        _StepBadge(
-                          number: s.index + 1,
-                          done: status.isDone(s),
-                          current: s == current,
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _titles[s]!.$1,
-                                style: t.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              Text(
-                                _titles[s]!.$2,
-                                style: t.bodySmall?.copyWith(color: muted),
-                              ),
-                            ],
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => onPick(s),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        children: [
+                          _StepBadge(
+                            number: s.index + 1,
+                            done: status.isDone(s),
+                            current: s == current,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _titles[s]!.$1,
+                                  style: t.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  status.isDone(s)
+                                      ? 'Done'
+                                      : status.isSkipped(s) && s != current
+                                      ? 'Skipped'
+                                      : _titles[s]!.$2,
+                                  style: t.labelSmall?.copyWith(
+                                    color: status.isDone(s)
+                                        ? _done
+                                        : status.isSkipped(s) && s != current
+                                        ? _skipped
+                                        : muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -399,15 +609,20 @@ class _StepBadge extends StatelessWidget {
         : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.1);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
-      width: 40,
-      height: 40,
+      width: 30,
+      height: 30,
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+      decoration: BoxDecoration(
+        color: bg,
+        gradient: current && !done ? _accentFade() : null,
+        shape: BoxShape.circle,
+      ),
       child: done
-          ? const Icon(Icons.check_rounded, color: Colors.white)
+          ? const Icon(Icons.check_rounded, color: Colors.black, size: 18)
           : Text(
               '$number',
               style: TextStyle(
+                fontSize: 13,
                 fontWeight: FontWeight.w700,
                 color: current ? Colors.white : null,
               ),
@@ -425,26 +640,26 @@ class _Instructions extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return DashCard(
-      padding: 22,
+      padding: 16,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (var i = 0; i < lines.length; i++)
             Padding(
-              padding: EdgeInsets.only(top: i == 0 ? 0 : 14),
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 10),
               child: Row(
                 children: [
                   SizedBox(
-                    width: 30,
+                    width: 24,
                     child: Text(
                       '${i + 1}',
-                      style: t.titleMedium?.copyWith(
+                      style: t.bodyMedium?.copyWith(
                         color: accent,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-                  Expanded(child: Text(lines[i], style: t.titleMedium)),
+                  Expanded(child: Text(lines[i], style: t.bodyMedium)),
                 ],
               ),
             ),
@@ -459,20 +674,115 @@ class _DoneBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DashCard(
-    padding: 22,
+    padding: 16,
     child: Row(
       children: [
-        const Icon(Icons.check_circle_rounded, color: _done, size: 36),
+        const Icon(Icons.check_circle_rounded, color: _done, size: 26),
         const SizedBox(width: 14),
         Text(
           'Done',
           style: Theme.of(
             context,
-          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
         ),
       ],
     ),
   );
+}
+
+/// The four readings as dots, with what happens now beside them.
+class _LightsProgress extends StatelessWidget {
+  const _LightsProgress({required this.taken, required this.reading});
+
+  final int taken;
+  final bool reading;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        for (var i = 0; i < 4; i++)
+          Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: Icon(
+              i.isOdd ? Icons.lightbulb_rounded : Icons.lightbulb_outline,
+              size: 26,
+              color: i < taken
+                  ? _done
+                  : i == taken
+                  ? accent
+                  : scheme.onSurface.withValues(alpha: 0.2),
+            ),
+          ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            reading ? 'Checking…' : 'Check ${taken + 1} of 4',
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The built-in car with its lamps on or off; null follows the real ones.
+class _ExampleCar extends StatelessWidget {
+  const _ExampleCar({this.lights});
+
+  final bool? lights;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 320,
+    child: CarView(
+      color: AppSettings.instance.carColor,
+      night: true,
+      lights: lights,
+      example: aquaPaint(AppSettings.instance.carPhoto) ?? aquaPaint('silver'),
+    ),
+  );
+}
+
+/// How the headlight step ended, with a way to run it again.
+class _LightsDone extends StatelessWidget {
+  const _LightsDone({required this.onAgain});
+
+  final VoidCallback onAgain;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppSettings.instance;
+    final found = SetupStatus.instance.lightsKnown;
+    return DashCard(
+      padding: 16,
+      child: Row(
+        children: [
+          Icon(
+            found ? Icons.check_circle_rounded : Icons.nights_stay_rounded,
+            color: found ? _done : _skipped,
+            size: 26,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              !found
+                  ? 'No signal from this player. Sunset is used instead.'
+                  : s.theme == ThemeChoice.followCar
+                  ? 'Found it. The screen goes dark with your headlights.'
+                  : 'Found it. Pick the "Follow car" theme to go dark with '
+                        'your headlights.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+          TextButton(onPressed: onAgain, child: const Text('Check again')),
+        ],
+      ),
+    );
+  }
 }
 
 class _CarPicker extends StatelessWidget {
@@ -495,12 +805,16 @@ class _CarPicker extends StatelessWidget {
                 const SizedBox(height: 12),
                 if (s.carPhoto != null) const AquaPaintPicker(),
                 const SizedBox(height: 16),
-                Text('Theme', style: t.titleMedium),
+                Text('Theme', style: t.titleSmall),
                 const SizedBox(height: 8),
                 SegmentedButton<ThemeChoice>(
                   showSelectedIcon: false,
                   segments: const [
                     ButtonSegment(value: ThemeChoice.auto, label: Text('Auto')),
+                    ButtonSegment(
+                      value: ThemeChoice.followCar,
+                      label: Text('Follow car'),
+                    ),
                     ButtonSegment(value: ThemeChoice.day, label: Text('Day')),
                     ButtonSegment(
                       value: ThemeChoice.night,
@@ -515,7 +829,7 @@ class _CarPicker extends StatelessWidget {
           ),
           const SizedBox(width: 24),
           SizedBox(
-            width: 340,
+            width: 280,
             child: CarView(
               color: s.carColor,
               night: Theme.of(context).brightness == Brightness.dark,
@@ -527,22 +841,38 @@ class _CarPicker extends StatelessWidget {
   }
 }
 
+LinearGradient _accentFade() =>
+    LinearGradient(colors: [accent, Color.lerp(accent, Colors.black, 0.38)!]);
+
 class _BigButton extends StatelessWidget {
   const _BigButton({required this.label, required this.onTap});
 
   final String label;
-  final VoidCallback onTap;
+
+  /// Null while it can't be pressed.
+  final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => FilledButton(
-    style: FilledButton.styleFrom(
-      backgroundColor: accent,
-      foregroundColor: Colors.white,
-      padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 20),
-      textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-      shape: const StadiumBorder(),
+  Widget build(BuildContext context) => Opacity(
+    opacity: onTap == null ? 0.5 : 1,
+    child: DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: const StadiumBorder(),
+        gradient: _accentFade(),
+      ),
+      child: TextButton(
+        style: TextButton.styleFrom(
+          foregroundColor: Colors.white,
+          disabledForegroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 14),
+          shape: const StadiumBorder(),
+        ),
+        onPressed: onTap,
+        child: Text(
+          label,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
+      ),
     ),
-    onPressed: onTap,
-    child: Text(label),
   );
 }

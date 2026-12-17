@@ -6,7 +6,9 @@ import 'package:flutter/scheduler.dart';
 
 import '../services/drive_tracker.dart';
 
+import '../services/headlights.dart';
 import '../services/settings.dart';
+import 'car_lamps.dart';
 import 'dash_card.dart';
 import 'painted_car.dart';
 import 'photo_wheels.dart';
@@ -190,6 +192,8 @@ class CarView extends StatelessWidget {
     required this.night,
     this.motion = CarMotion.still,
     this.side = CarSide.right,
+    this.lights,
+    this.example,
   });
 
   final Color color;
@@ -200,6 +204,13 @@ class CarView extends StatelessWidget {
 
   /// The side of the built-in car to show. An own photo has only one.
   final CarSide side;
+
+  /// Shows the built-in car's lamps on or off. Normally null: they follow the
+  /// real headlights. An own photo has no lamps we could find.
+  final bool? lights;
+
+  /// Shows the built-in car in this paint, whatever the driver chose.
+  final AquaPaint? example;
 
   /// Loads the wheel pictures before the car first moves, so they don't blink.
   static void precacheWheels(BuildContext context) {
@@ -215,7 +226,7 @@ class CarView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final own = AppSettings.instance.carImagePath;
-    if (own != null && File(own).existsSync()) {
+    if (example == null && own != null && File(own).existsSync()) {
       final wheels = AppSettings.instance.carWheels;
       if (wheels != null && !motion.isStill) {
         return Stack(
@@ -249,8 +260,9 @@ class CarView extends StatelessWidget {
         ),
       );
     }
-    final paint = aquaPaint(AppSettings.instance.carPhoto);
+    final paint = example ?? aquaPaint(AppSettings.instance.carPhoto);
     if (paint != null) {
+      final lamps = CarLamps(side: side, night: night, on: lights);
       final image = paint.imageFor(side);
       final id = '${paint.name}_${side.isEnd ? side.name : 'side'}';
       if (side.isEnd) {
@@ -261,13 +273,14 @@ class CarView extends StatelessWidget {
           flip: false,
           shadowWidth: 0.47,
           lift: motion.lift / _MovingAqua._h,
+          lamps: lamps,
         );
       }
       return Transform.flip(
         flipX: side == CarSide.left,
         child: motion.isStill
-            ? _Photo(image: image, id: id, flip: false)
-            : _MovingAqua(image: image, motion: motion),
+            ? _Photo(image: image, id: id, flip: false, lamps: lamps)
+            : _MovingAqua(image: image, motion: motion, lamps: lamps),
       );
     }
     // No picture chosen yet.
@@ -306,10 +319,15 @@ class CarMotion {
 /// brakes, and the body (with the wheels cut out) tilts and bounces on its
 /// springs above them.
 class _MovingAqua extends StatelessWidget {
-  const _MovingAqua({required this.image, required this.motion});
+  const _MovingAqua({
+    required this.image,
+    required this.motion,
+    required this.lamps,
+  });
 
   final ImageProvider image;
   final CarMotion motion;
+  final Widget lamps;
 
   // Measured on the 1200 × 474 photos (every paint is the same picture).
   static const _w = 1200.0, _h = 474.0;
@@ -401,7 +419,13 @@ class _MovingAqua extends StatelessWidget {
                   (_pivot.dx - _w / 2) * k,
                   (_pivot.dy - _h / 2) * k,
                 ),
-                child: ClipPath(clipper: _WheelHoles(k), child: photo()),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    ClipPath(clipper: _WheelHoles(k), child: photo()),
+                    Positioned.fill(child: lamps),
+                  ],
+                ),
               ),
             ),
           ],
@@ -439,6 +463,7 @@ class _Photo extends StatelessWidget {
     required this.flip,
     this.shadowWidth = _PhotoShadowPainter.sideWidth,
     this.lift = 0,
+    this.lamps,
   });
 
   final ImageProvider image;
@@ -452,8 +477,12 @@ class _Photo extends StatelessWidget {
   /// negative is up. The shadow stays on the ground.
   final double lift;
 
+  /// Drawn over the picture and moving with it.
+  final Widget? lamps;
+
   @override
   Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
     children: [
       Positioned.fill(
         child: CustomPaint(painter: _PhotoShadowPainter(shadowWidth)),
@@ -474,6 +503,13 @@ class _Photo extends StatelessWidget {
           ),
         ),
       ),
+      if (lamps != null)
+        Positioned.fill(
+          child: FractionalTranslation(
+            translation: Offset(0, lift),
+            child: lamps,
+          ),
+        ),
     ],
   );
 }
@@ -662,7 +698,10 @@ class _CarStageState extends State<CarStage>
   /// An own photo has one side, whatever the built-in car was turned to.
   CarSide get _side =>
       _settings.carImagePath == null ? widget.side : CarSide.right;
-  bool get _nightRoad => _settings.nightRoad && widget.night;
+
+  /// Lit by the headlights, so not while they're known to be off.
+  bool get _nightRoad =>
+      _settings.nightRoad && widget.night && Headlights.instance.on != false;
 
   void _wake() {
     if (!CarStage.animate || !mounted) return;
