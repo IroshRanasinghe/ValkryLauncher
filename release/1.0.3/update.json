@@ -1,0 +1,10 @@
+{
+  "versionName": "1.0.3",
+  "build": 4,
+  "notes": "Steering wheel buttons: choose what a press and a hold do. Expressway entrances and exits, nearest first, in Where to. Radio Previous now changes the station. The Carousel and City lights layouts are removed.",
+  "apks": {
+    "arm64-v8a": "car_launcher-1.0.3-arm64.apk",
+    "armeabi-v7a": "car_launcher-1.0.3-arm32.apk",
+    "universal": "car_launcher-1.0.3-universal.apk"
+  }
+}
