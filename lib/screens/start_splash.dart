@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../services/app_nav.dart';
+import '../services/native_bridge.dart';
 import '../services/settings.dart';
 import '../widgets/car_view.dart';
 import '../widgets/photo_wheels.dart';
@@ -14,17 +15,34 @@ import 'splash_headlights.dart';
 /// Welcome screen shown when the car starts, in the chosen [SplashStyle].
 /// Tap anywhere to skip.
 class StartSplash extends StatefulWidget {
-  const StartSplash({super.key, this.seconds});
+  const StartSplash({super.key, this.seconds, this.ready});
 
   /// Overrides the setting (used by the preview button and tests).
   final int? seconds;
 
-  static bool _showing = false;
+  /// The screen stays dark and its time doesn't run until then.
+  final Future<void>? ready;
+
+  static Future<void>? _closed;
+
+  /// Done when the welcome screen closes; null when it isn't showing.
+  static Future<void>? get closed => _closed;
 
   /// Shows the splash over everything (does nothing if already showing).
   static Future<void> show({bool force = false}) async {
-    if (_showing) return;
+    if (_closed != null) return;
     if (!force && !AppSettings.instance.startSplash) return;
+    final done = Completer<void>();
+    _closed = done.future;
+    try {
+      await _push();
+    } finally {
+      _closed = null;
+      done.complete();
+    }
+  }
+
+  static Future<void> _push() async {
     // Right after boot the app may still be building its first frame.
     var nav = appNavigator.currentState;
     for (var i = 0; nav == null && i < 50; i++) {
@@ -32,18 +50,36 @@ class StartSplash extends StatefulWidget {
       nav = appNavigator.currentState;
     }
     if (nav == null) return;
-    _showing = true;
+    final ready = _visible();
     await nav.push(
       PageRouteBuilder<void>(
         opaque: true,
         transitionDuration: const Duration(milliseconds: 200),
         reverseTransitionDuration: const Duration(milliseconds: 700),
-        pageBuilder: (_, _, _) => const StartSplash(),
+        pageBuilder: (_, _, _) => StartSplash(ready: ready),
         transitionsBuilder: (_, a, _, c) =>
             FadeTransition(opacity: a, child: c),
       ),
     );
-    _showing = false;
+  }
+
+  /// Waits until the driver can see the launcher: after a start, the unit's
+  /// boot logo or another app may be in front. Not forever, as some units
+  /// may never tell.
+  static Future<void> _visible() async {
+    for (var i = 0; i < 75; i++) {
+      final state = WidgetsBinding.instance.lifecycleState;
+      final front =
+          state == null ||
+          state == AppLifecycleState.resumed ||
+          state == AppLifecycleState.inactive;
+      try {
+        if (front && await NativeBridge.screenReady()) return;
+      } catch (_) {
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
   }
 
   @override
@@ -64,12 +100,19 @@ class _StartSplashState extends State<StartSplash>
   late final AnimationController _a = AnimationController(
     vsync: this,
     duration: Duration(milliseconds: (_secs * 1000).clamp(2500, 10000)),
-  )..forward();
+  );
   Timer? _close;
 
   @override
   void initState() {
     super.initState();
+    final ready = widget.ready;
+    ready == null ? _begin() : ready.then((_) => _begin());
+  }
+
+  void _begin() {
+    if (!mounted) return;
+    _a.forward();
     _close = Timer(Duration(seconds: _secs), _done);
   }
 
@@ -80,7 +123,11 @@ class _StartSplashState extends State<StartSplash>
   }
 
   void _done() {
-    if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+    if (!mounted) return;
+    final nav = Navigator.of(context), route = ModalRoute.of(context);
+    if (route == null || route.isFirst || !route.isActive) return;
+    // The reverse camera may have opened over it: that one stays.
+    route.isCurrent ? nav.pop() : nav.removeRoute(route);
   }
 
   @override

@@ -78,7 +78,6 @@ void _mockPlatform({required bool navigating, List<Object> apps = const []}) {
     return switch (call.method) {
       'getApps' => apps,
       'isDefaultHome' || 'hasNotificationAccess' => true,
-      'consumeCarStart' => false,
       _ => null,
     };
   });

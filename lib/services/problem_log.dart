@@ -54,6 +54,8 @@ class ProblemLog {
       'Unit: ${info['device'] ?? '?'}',
       'Screen: ${info['screen'] ?? '?'}',
       'Layout: ${s.layout.label}, car data: ${s.carLinkSource.label}',
+      if ((info['carStarts'] ?? '').toString().isNotEmpty)
+        '\nCar starts:\n${info['carStarts']}',
       '\nNoted problems: ${problems.length}',
       for (final p in problems)
         '\n${DateTime.fromMillisecondsSinceEpoch(p['time'] as int)} '

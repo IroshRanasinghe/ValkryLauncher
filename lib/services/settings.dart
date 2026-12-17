@@ -1512,7 +1512,7 @@ class AppSettings extends ChangeNotifier {
   /// The look of the welcome screen.
   SplashStyle get splashStyle =>
       SplashStyle.values.asNameMap()[_prefs.getString('splashStyle')] ??
-      SplashStyle.headlights;
+      SplashStyle.showroom;
   set splashStyle(SplashStyle v) {
     _prefs.setString('splashStyle', v.name);
     notifyListeners();

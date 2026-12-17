@@ -183,6 +183,7 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
                         "android" to "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
                         "device" to "${Build.MANUFACTURER} ${Build.MODEL}",
                         "screen" to "${dm.widthPixels}x${dm.heightPixels} @${dm.densityDpi}dpi",
+                        "carStarts" to CarStartCheck.history(activity),
                     )
                 )
             }

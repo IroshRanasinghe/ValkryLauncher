@@ -70,22 +70,25 @@ class MainActivity : FlutterActivity() {
     }
 
     // ---- Car start ----------------------------------------------------------
-    // A head unit either boots when the car starts, or wakes its screen.
-    // Fresh boot (uptime < 3 min) or screen back on after 10+ min = car start.
-    private var pendingCarStart = false
-    private var screenOffAt = 0L
+    // Looked for when the screen comes on and when the launcher comes to the
+    // front, as not every unit tells about its screen.
+    private val carStart by lazy { CarStartCheck(applicationContext) }
+    private var pendingCarStart = CarStartCheck.Kind.NONE
+
+    private fun checkCarStart() {
+        val kind = carStart.check()
+        if (kind == CarStartCheck.Kind.NONE) return
+        pendingCarStart = maxOf(pendingCarStart, kind)
+        // Flutter then asks which kind. While it is still starting it misses
+        // this, and asks by itself.
+        systemChannel?.invokeMethod("carStart", null)
+    }
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> screenOffAt = SystemClock.elapsedRealtime()
-                Intent.ACTION_SCREEN_ON -> {
-                    val off = screenOffAt
-                    if (off > 0 && SystemClock.elapsedRealtime() - off >= 10 * 60_000L) {
-                        systemChannel?.invokeMethod("carStart", null)
-                    }
-                    screenOffAt = 0L
-                }
+                Intent.ACTION_SCREEN_OFF -> carStart.screenOff()
+                Intent.ACTION_SCREEN_ON -> checkCarStart()
             }
         }
     }
@@ -143,9 +146,6 @@ class MainActivity : FlutterActivity() {
         }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(sessionReceiver, fx, RECEIVER_EXPORTED)
         else registerReceiver(sessionReceiver, fx)
-        if (savedInstanceState == null && SystemClock.elapsedRealtime() < 3 * 60_000L) {
-            pendingCarStart = true
-        }
         registerReceiver(
             screenReceiver,
             IntentFilter().apply {
@@ -238,9 +238,17 @@ class MainActivity : FlutterActivity() {
                 }
                 "carLinkSend" -> carLink.send(call.argument<String>("command")!!) { result.success(it) }
                 "consumeCarStart" -> {
-                    result.success(pendingCarStart)
-                    pendingCarStart = false
+                    result.success(
+                        when (pendingCarStart) {
+                            CarStartCheck.Kind.NONE -> null
+                            CarStartCheck.Kind.WAKE -> "wake"
+                            CarStartCheck.Kind.START -> "start"
+                        }
+                    )
+                    pendingCarStart = CarStartCheck.Kind.NONE
                 }
+                // Android sets this once the boot logo is gone.
+                "screenReady" -> result.success(UnitSignals(this).one("prop:sys.boot_completed") == "1")
                 "getApps" -> io.execute {
                     val apps = loadApps()
                     main.post { result.success(apps) }
@@ -387,6 +395,7 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         OverlayService.launcherVisible = true
+        checkCarStart()
         // Notification access may have just been granted in Settings.
         if (mediaSink != null) startMediaWatch()
     }

@@ -167,9 +167,14 @@ class NativeBridge {
     }
   });
 
-  /// True once if the app was started by a fresh boot of the head unit.
-  static Future<bool> consumeCarStart() async =>
-      await _system.invokeMethod<bool>('consumeCarStart') ?? false;
+  /// 'start' when the car was started, 'wake' after a short stop, otherwise
+  /// null. Each start is told only once.
+  static Future<String?> consumeCarStart() =>
+      _system.invokeMethod<String>('consumeCarStart');
+
+  /// False while the unit's boot logo may still cover the screen.
+  static Future<bool> screenReady() async =>
+      await _system.invokeMethod<bool>('screenReady') ?? true;
 
   static List<AppInfo>? _apps;
 

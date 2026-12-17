@@ -22,8 +22,20 @@ class CarStart {
 
   static Future<void> init() async {
     _playing ??= NativeBridge.nowPlaying.listen(onNowPlaying, onError: (_) {});
-    NativeBridge.onCarStart(run);
-    if (await NativeBridge.consumeCarStart()) run();
+    NativeBridge.onCarStart(check);
+    await check();
+  }
+
+  /// Asks the unit whether the car was started.
+  @visibleForTesting
+  static Future<void> check() async {
+    switch (await NativeBridge.consumeCarStart()) {
+      case 'start':
+        unawaited(run());
+      case 'wake':
+        // A short stop: the trip goes on, so only the welcome screen.
+        unawaited(StartSplash.show());
+    }
   }
 
   static Future<void> run() async {

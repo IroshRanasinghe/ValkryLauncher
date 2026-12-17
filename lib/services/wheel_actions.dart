@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../screens/camera_screen.dart';
+import '../screens/start_splash.dart';
 import 'app_nav.dart';
 import 'extra_bridge.dart';
 import 'more_bridge.dart';
@@ -16,6 +17,13 @@ import 'wheel_buttons.dart';
 /// the car is reversing.
 bool goToDashboard() {
   if (ReverseCamera.isOpen && ReverseWatch.instance.reversing) return false;
+  // Units press Home by themselves as they wake: the welcome screen stays,
+  // and the dashboard follows it.
+  final splash = StartSplash.closed;
+  if (splash != null) {
+    unawaited(splash.then((_) => goToDashboard()));
+    return true;
+  }
   appNavigator.currentState?.popUntil((r) => r.isFirst);
   return true;
 }
