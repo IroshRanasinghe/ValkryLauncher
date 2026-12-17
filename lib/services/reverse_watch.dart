@@ -45,8 +45,23 @@ class ReverseWatch extends ChangeNotifier {
   /// Reversing can be detected on this unit.
   bool get canDetect => hasAccel && learnt;
 
-  void start() {
+  final _holders = <Object>{};
+
+  /// Keeps the sensors running until [who] calls [release].
+  void hold(Object who) {
+    _holders.add(who);
     _sub ??= Extra.sensors().listen(_onSensors, onError: (Object _) {});
+  }
+
+  /// The sensors stop once nobody needs them.
+  void release(Object who) {
+    if (!_holders.remove(who) || _holders.isNotEmpty) return;
+    _sub?.cancel();
+    _sub = null;
+    // Nothing would end these without readings.
+    _set(false);
+    _fwd = yawRate = curvature = 0;
+    _stoppedSince = null;
   }
 
   /// Feed one sensor sample (also used by tests).

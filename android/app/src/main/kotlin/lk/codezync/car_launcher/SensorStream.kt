@@ -12,6 +12,9 @@ import io.flutter.plugin.common.EventChannel
  * "car_launcher/sensors": compass heading and acceleration (for the G-force
  * meter), about 10 times a second. Head units without these sensors simply
  * send nothing and the app falls back to GPS.
+ *
+ * Behind another app only the acceleration is read, and slowly: that is all
+ * reverse detection needs, and it leaves the head unit to the app in front.
  */
 class SensorStream(ctx: Context) : EventChannel.StreamHandler, SensorEventListener {
     private val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -26,9 +29,39 @@ class SensorStream(ctx: Context) : EventChannel.StreamHandler, SensorEventListen
     private var linear = false
     private var yaw = 0.0
     private var lastSent = 0L
+    private var lastGravityNs = 0L
+
+    /** Another app covers the launcher. */
+    var background = false
+        set(v) {
+            if (field == v) return
+            field = v
+            if (sink != null) register()
+        }
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
         sink = events
+        register()
+        events.success(
+            mapOf(
+                "hasCompass" to (sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) != null),
+                "hasAccel" to (accel() != null),
+                "hasGyro" to (sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null),
+            )
+        )
+    }
+
+    private fun accel(): Sensor? = sm.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+        ?: sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+
+    private fun register() {
+        sm.unregisterListener(this)
+        if (background) {
+            linear = sm.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION) != null
+            yaw = 0.0 // no gyroscope: don't keep reporting the last turn
+            accel()?.let { sm.registerListener(this, it, BACKGROUND_US) }
+            return
+        }
         sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let {
             sm.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
         }
@@ -44,13 +77,6 @@ class SensorStream(ctx: Context) : EventChannel.StreamHandler, SensorEventListen
         sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)?.let {
             sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
         }
-        events.success(
-            mapOf(
-                "hasCompass" to (sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) != null),
-                "hasAccel" to (lin != null || sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null),
-                "hasGyro" to (sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null),
-            )
-        )
     }
 
     override fun onCancel(arguments: Any?) {
@@ -69,8 +95,12 @@ class SensorStream(ctx: Context) : EventChannel.StreamHandler, SensorEventListen
                 ax = e.values[0]; ay = e.values[1]; az = e.values[2]
             }
             Sensor.TYPE_ACCELEROMETER -> {
-                // Remove gravity with a simple low-pass filter.
-                for (i in 0..2) gravity[i] = 0.9f * gravity[i] + 0.1f * e.values[i]
+                // Remove gravity with a simple low-pass filter (0.19 s, at
+                // whatever rate the readings come in).
+                val dt = (e.timestamp - lastGravityNs) / 1e9
+                lastGravityNs = e.timestamp
+                val k = (1 - Math.exp(-dt / 0.19)).toFloat().coerceIn(0f, 1f)
+                for (i in 0..2) gravity[i] += k * (e.values[i] - gravity[i])
                 if (!linear) {
                     ax = e.values[0] - gravity[0]; ay = e.values[1] - gravity[1]; az = e.values[2] - gravity[2]
                 }
@@ -86,7 +116,8 @@ class SensorStream(ctx: Context) : EventChannel.StreamHandler, SensorEventListen
             }
         }
         val now = SystemClock.elapsedRealtime()
-        if (now - lastSent < 100) return
+        // A little under the background rate, so no reading is skipped.
+        if (now - lastSent < if (background) 80 else 100) return
         lastSent = now
         val g = SensorManager.GRAVITY_EARTH
         sink?.success(
@@ -102,4 +133,8 @@ class SensorStream(ctx: Context) : EventChannel.StreamHandler, SensorEventListen
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
+    private companion object {
+        const val BACKGROUND_US = 100_000
+    }
 }

@@ -253,7 +253,10 @@ class Extra {
 
   /// {azimuth, gx, gy} about 10 times a second (empty on units without
   /// sensors).
-  static Stream<Map<String, dynamic>> sensors() => _sensors
+  /// One stream for everyone: a second one on the same channel would take the
+  /// readings away from the first. The sensors run while anyone listens.
+  static Stream<Map<String, dynamic>> sensors() => _sensorStream;
+  static final _sensorStream = _sensors
       .receiveBroadcastStream()
       .map((e) => Map<String, dynamic>.from(e as Map))
       .handleError((Object _) {});

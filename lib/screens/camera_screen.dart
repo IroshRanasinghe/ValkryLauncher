@@ -20,7 +20,8 @@ class ReverseCamera {
   static bool get isOpen => _open;
 
   static void start() {
-    ReverseWatch.instance.start();
+    AppSettings.instance.addListener(_sync);
+    _sync();
     ReverseWatch.instance.addListener(() {
       final w = ReverseWatch.instance;
       if (w.reversing && !_open && AppSettings.instance.autoCamera) {
@@ -35,6 +36,11 @@ class ReverseCamera {
       }
     });
   }
+
+  /// The motion sensors only need to run for the automatic camera.
+  static void _sync() => AppSettings.instance.autoCamera
+      ? ReverseWatch.instance.hold(ReverseCamera)
+      : ReverseWatch.instance.release(ReverseCamera);
 }
 
 /// Full-screen reverse camera with guide lines that bend as you turn.
@@ -71,6 +77,7 @@ class _CameraScreenState extends State<CameraScreen> {
     if (m != ReverseMusic.keep) {
       More.holdAudio(m == ReverseMusic.pause ? 'pause' : 'duck');
     }
+    w.hold(this);
     w.addListener(_onWatch);
     DriveTracker.instance.addListener(_onWatch);
     if (widget.previewForTest == null) {
@@ -195,6 +202,7 @@ class _CameraScreenState extends State<CameraScreen> {
   void dispose() {
     ReverseCamera._open = false;
     w.removeListener(_onWatch);
+    w.release(this);
     DriveTracker.instance.removeListener(_onWatch);
     _beep?.cancel();
     _closeTimer?.cancel();

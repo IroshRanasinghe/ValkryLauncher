@@ -40,6 +40,13 @@ class MainActivity : FlutterActivity() {
     private var controller: MediaController? = null
     private var sessionManager: MediaSessionManager? = null
     private var tone: ToneGenerator? = null
+    private var sensors: SensorStream? = null
+
+    // What's playing. Players report their position often, so the details and
+    // the picture are only read again when the player says they changed.
+    private var metadata: MediaMetadata? = null
+    private var artOf: MediaMetadata? = null // only used on [io]
+    private var artBytes: ByteArray? = null // only used on [io]
     private var systemChannel: MethodChannel? = null
 
     // ---- Car link (OBD adapter / door module over Bluetooth) ---------------
@@ -156,7 +163,10 @@ class MainActivity : FlutterActivity() {
     private val listenerComponent by lazy { ComponentName(this, MediaListenerService::class.java) }
 
     private val controllerCallback = object : MediaController.Callback() {
-        override fun onMetadataChanged(metadata: MediaMetadata?) = pushMedia()
+        override fun onMetadataChanged(metadata: MediaMetadata?) {
+            this@MainActivity.metadata = metadata
+            pushMedia()
+        }
         override fun onPlaybackStateChanged(state: PlaybackState?) = pushMedia()
         override fun onSessionDestroyed() = refreshSessions()
     }
@@ -317,7 +327,8 @@ class MainActivity : FlutterActivity() {
             }
         })
 
-        EventChannel(messenger, "car_launcher/sensors").setStreamHandler(SensorStream(this))
+        EventChannel(messenger, "car_launcher/sensors").setStreamHandler(
+            SensorStream(this).also { sensors = it })
         EventChannel(messenger, "car_launcher/gnss").setStreamHandler(GnssStream(this))
 
         EventChannel(messenger, "car_launcher/car").setStreamHandler(object : EventChannel.StreamHandler {
@@ -352,6 +363,16 @@ class MainActivity : FlutterActivity() {
                 mediaSink = null
             }
         })
+    }
+
+    override fun onStart() {
+        super.onStart()
+        sensors?.background = false
+    }
+
+    override fun onStop() {
+        super.onStop()
+        sensors?.background = true
     }
 
     override fun onPause() {
@@ -485,6 +506,7 @@ class MainActivity : FlutterActivity() {
             controller?.unregisterCallback(controllerCallback)
             controller = next
             controller?.registerCallback(controllerCallback, main)
+            metadata = controller?.metadata
         }
         pushMedia()
     }
@@ -496,15 +518,18 @@ class MainActivity : FlutterActivity() {
             sink.success(mapOf("access" to true, "active" to false))
             return
         }
-        val md = c.metadata
-        val art = md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-            ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+        val md = metadata
         io.execute {
-            val artBytes = art?.let {
-                val scaled = Bitmap.createScaledBitmap(it, 256, 256 * it.height / maxOf(it.width, 1), true)
-                ByteArrayOutputStream().use { out ->
-                    scaled.compress(Bitmap.CompressFormat.JPEG, 85, out); out.toByteArray()
+            if (md !== artOf) {
+                val art = md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                    ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                artBytes = art?.let {
+                    val scaled = Bitmap.createScaledBitmap(it, 256, 256 * it.height / maxOf(it.width, 1), true)
+                    ByteArrayOutputStream().use { out ->
+                        scaled.compress(Bitmap.CompressFormat.JPEG, 85, out); out.toByteArray()
+                    }
                 }
+                artOf = md
             }
             val ps = c.playbackState
             val playing = ps?.state == PlaybackState.STATE_PLAYING

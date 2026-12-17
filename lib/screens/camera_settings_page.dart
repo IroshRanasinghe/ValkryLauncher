@@ -23,6 +23,7 @@ class _CameraSettingsPageState extends State<CameraSettingsPage> {
   @override
   void initState() {
     super.initState();
+    ReverseWatch.instance.hold(this); // shows whether the sensors work
     availableCameras()
         .then((c) => c, onError: (Object _) => <CameraDescription>[])
         .then((c) {
@@ -50,6 +51,12 @@ class _CameraSettingsPageState extends State<CameraSettingsPage> {
           .toList();
       if (mounted) setState(() => _cameraApps = found);
     }, onError: (Object _) {});
+  }
+
+  @override
+  void dispose() {
+    ReverseWatch.instance.release(this);
+    super.dispose();
   }
 
   String _camLabel(CameraDescription c) {
