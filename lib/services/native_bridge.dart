@@ -41,6 +41,7 @@ class NowPlaying {
     this.position = Duration.zero,
     this.duration = Duration.zero,
     this.speed = 1,
+    this.canSeek = false,
     this.receivedAt,
   });
 
@@ -57,6 +58,7 @@ class NowPlaying {
       position: Duration(milliseconds: (m['position'] as num?)?.toInt() ?? 0),
       duration: Duration(milliseconds: (m['duration'] as num?)?.toInt() ?? 0),
       speed: (m['speed'] as num?)?.toDouble() ?? 1,
+      canSeek: m['canSeek'] == true,
       receivedAt: DateTime.now(),
     );
   }
@@ -71,6 +73,9 @@ class NowPlaying {
   final Duration position;
   final Duration duration;
   final double speed;
+
+  /// The player lets others jump to another part of the song.
+  final bool canSeek;
   final DateTime? receivedAt;
 
   /// Playback position right now (keeps moving while playing).
@@ -261,7 +266,16 @@ class NativeBridge {
       await _system.invokeMethod<bool>('mediaCommand', {'command': command}) ??
       false;
 
-  static Future<void> openMediaApp() => _system.invokeMethod('openMediaApp');
+  /// Jumps to another part of the song that is on.
+  static Future<void> mediaSeek(Duration to) =>
+      _system.invokeMethod('mediaSeek', {'position': to.inMilliseconds});
+
+  /// Opens what is playing: the other app, or the own player's screen (then
+  /// Android answers with its name, such as "builtin:radio").
+  static Future<void> openMediaApp() async {
+    final own = await _system.invokeMethod<Object>('openMediaApp');
+    if (own is String) await launch(own);
+  }
 
   static Future<void> beep() => _system.invokeMethod('beep');
 

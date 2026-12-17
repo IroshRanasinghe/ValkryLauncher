@@ -104,6 +104,7 @@ void _mockPlatform({required bool navigating, List<Object> apps = const []}) {
         'playing': false,
         'position': 62000,
         'duration': 215000,
+        'canSeek': true,
       }),
     ),
   );

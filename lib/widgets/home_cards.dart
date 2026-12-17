@@ -619,16 +619,26 @@ class MusicCard extends StatelessWidget {
   }
 }
 
-/// Progress bar + elapsed / total time; ticks every second while playing.
+/// Progress bar + elapsed / total time; ticks every second while playing. A
+/// drag or tap on the bar jumps there, where the player allows it.
 class MediaProgress extends StatefulWidget {
-  const MediaProgress({super.key, required this.np, this.color, this.bar});
+  const MediaProgress({
+    super.key,
+    required this.np,
+    this.color,
+    this.bar,
+    this.touch = 16,
+  });
 
   final NowPlaying np;
 
   /// Instead of the accent colour.
   final Color? color;
 
-  /// Drawn above the times instead of the line between them. It is given the
+  /// The height that takes the finger: as much as the card has room for.
+  final double touch;
+
+  /// Drawn above the line and the times. It is given the
   /// part of the song that has played, 0–1, and fills the height there is.
   final Widget Function(double part)? bar;
 
@@ -639,6 +649,35 @@ class MediaProgress extends StatefulWidget {
 class _MediaProgressState extends State<MediaProgress> {
   Timer? _timer;
 
+  /// Where the finger is, 0–1; stays after it lets go until the player tells
+  /// its new position.
+  double? _at;
+  bool _held = false;
+  Timer? _giveUp;
+
+  void _hold(double at) {
+    _giveUp?.cancel();
+    setState(() {
+      _held = true;
+      _at = at.clamp(0.0, 1.0);
+    });
+  }
+
+  void _letGo() {
+    final at = _at;
+    if (!_held || at == null) return;
+    _held = false;
+    NativeBridge.mediaSeek(widget.np.duration * at);
+    // The player may ignore it: back to where the song really is.
+    _giveUp = Timer(const Duration(seconds: 2), () => setState(_clear));
+  }
+
+  void _clear() {
+    _giveUp?.cancel();
+    _held = false;
+    _at = null;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -648,6 +687,9 @@ class _MediaProgressState extends State<MediaProgress> {
   @override
   void didUpdateWidget(MediaProgress old) {
     super.didUpdateWidget(old);
+    final np = widget.np, was = old.np;
+    final other = np.title != was.title || np.duration != was.duration;
+    if (other || (!_held && np.receivedAt != was.receivedAt)) _clear();
     _sync();
   }
 
@@ -666,6 +708,7 @@ class _MediaProgressState extends State<MediaProgress> {
   @override
   void dispose() {
     _timer?.cancel();
+    _giveUp?.cancel();
     super.dispose();
   }
 
@@ -681,7 +724,8 @@ class _MediaProgressState extends State<MediaProgress> {
   Widget build(BuildContext context) {
     final np = widget.np;
     final total = np.duration;
-    final pos = np.currentPosition;
+    final at = _at;
+    final pos = at == null ? np.currentPosition : total * at;
     // Radio streams have no length: show a LIVE badge instead of a bar.
     final bar = widget.bar;
     if (np.active && total == Duration.zero) {
@@ -722,41 +766,88 @@ class _MediaProgressState extends State<MediaProgress> {
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     final end = Text(total > Duration.zero ? _fmt(total) : '--:--', style: t);
-    if (bar != null) {
-      return Column(
-        children: [
-          Expanded(child: bar(frac)),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Text(_fmt(pos), style: t),
-              const Spacer(),
-              end,
-            ],
-          ),
-        ],
-      );
-    }
-    return Row(
+    final line = Row(
       children: [
         Text(_fmt(pos), style: t),
-        const SizedBox(width: 8),
-        Expanded(
+        Expanded(child: _line(frac, np.canSeek && total > Duration.zero)),
+        end,
+      ],
+    );
+    if (bar == null) return line;
+    return Column(
+      children: [
+        Expanded(child: bar(frac)),
+        line,
+      ],
+    );
+  }
+
+  Widget _line(double frac, bool canSeek) {
+    const gap = 8.0, knob = 11.0;
+    final color = widget.color ?? accent;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final width = box.maxWidth - 2 * gap;
+        if (width <= 0) return const SizedBox();
+        double part(Offset o) => (o.dx - gap) / width;
+        final line = Padding(
+          padding: const EdgeInsets.symmetric(horizontal: gap),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(3),
             child: LinearProgressIndicator(
               value: frac,
               minHeight: 5,
-              color: widget.color ?? accent,
+              color: color,
               backgroundColor: Theme.of(
                 context,
               ).colorScheme.onSurface.withValues(alpha: 0.12),
             ),
           ),
-        ),
-        const SizedBox(width: 8),
-        end,
-      ],
+        );
+        if (!canSeek) {
+          return SizedBox(
+            height: widget.touch,
+            child: Center(child: line),
+          );
+        }
+        return Semantics(
+          slider: true,
+          label: 'Place in the song',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (d) {
+              _hold(part(d.localPosition));
+              _letGo();
+            },
+            onHorizontalDragStart: (d) => _hold(part(d.localPosition)),
+            onHorizontalDragUpdate: (d) => _hold(part(d.localPosition)),
+            onHorizontalDragEnd: (_) => _letGo(),
+            onHorizontalDragCancel: () {
+              if (_held) setState(_clear);
+            },
+            child: SizedBox(
+              height: widget.touch,
+              child: Stack(
+                alignment: Alignment.centerLeft,
+                children: [
+                  line,
+                  Positioned(
+                    left: gap + width * frac - knob / 2,
+                    child: Container(
+                      width: knob,
+                      height: knob,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

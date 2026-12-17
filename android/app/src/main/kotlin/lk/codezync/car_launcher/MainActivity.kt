@@ -300,9 +300,24 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(t != null)
                 }
+                "mediaSeek" -> {
+                    val c = controller
+                    c?.transportControls?.seekTo(call.argument<Number>("position")!!.toLong())
+                    result.success(c != null)
+                }
                 "openMediaApp" -> {
-                    val pkg = controller?.packageName
-                    result.success(pkg != null && launch(pkg))
+                    // Another app may have started since the card was drawn.
+                    refreshSessions()
+                    val c = controller
+                    result.success(
+                        when {
+                            c == null -> false
+                            // The own player is a screen of this app.
+                            c.packageName == packageName ->
+                                if (MusicService.instance?.onRadio == true) "builtin:radio" else "builtin:music"
+                            else -> openPlayer(c)
+                        }
+                    )
                 }
                 "tick" -> {
                     if (tone == null) tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90)
@@ -480,6 +495,23 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /** The player's own "now playing" screen if it names one, else the app. */
+    private fun openPlayer(c: MediaController): Boolean {
+        val screen = c.sessionActivity ?: return launch(c.packageName)
+        return try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                val o = android.app.ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(
+                    android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                startIntentSender(screen.intentSender, null, 0, 0, 0, o.toBundle())
+            } else {
+                startIntentSender(screen.intentSender, null, 0, 0, 0)
+            }
+            true
+        } catch (e: Exception) {
+            launch(c.packageName)
+        }
+    }
+
     // ---- Media (now playing) ------------------------------------------------
 
     private fun hasNotificationAccess(): Boolean {
@@ -561,6 +593,7 @@ class MainActivity : FlutterActivity() {
                 "position" to maxOf(pos, 0L),
                 "duration" to (md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L),
                 "speed" to (ps?.playbackSpeed?.toDouble() ?: 1.0),
+                "canSeek" to ((ps?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO != 0L),
                 "package" to c.packageName,
                 "art" to artBytes,
             )

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -77,7 +78,16 @@ class _SoundBarsState extends State<SoundBars> {
       width: double.infinity,
       child: switch (_allowed) {
         null => null,
-        true => CustomPaint(painter: _BarsPainter(_levels, 24, accent)),
+        true => CustomPaint(
+          painter: SoundPainter(
+            _levels,
+            part: 1,
+            bars: 24,
+            color: accent,
+            rest: accent,
+            tallest: 110,
+          ),
+        ),
         false => Row(
           children: [
             Icon(Icons.graphic_eq_rounded, color: accent, size: 40),
@@ -129,4 +139,62 @@ class _BarsPainter extends CustomPainter {
   @override
   bool shouldRepaint(_BarsPainter old) =>
       old.color != color || old.count != count;
+}
+
+/// Bars rising from a line with the music, low notes on the left. The louder a
+/// bar, the stronger its colour.
+class SoundPainter extends CustomPainter {
+  SoundPainter(
+    this.levels, {
+    required this.part,
+    required this.bars,
+    required this.color,
+    required this.rest,
+    this.tallest = 60,
+  }) : super(repaint: levels);
+
+  final ValueNotifier<List<double>> levels;
+  final double part;
+  final int bars;
+
+  /// Of the part that has played, and of what is still to come.
+  final Color color, rest;
+
+  /// The bars get no higher, also where there is more room.
+  final double tallest;
+
+  /// The height of each bar without sound, 0–1: low, but not a flat line.
+  static double _still(int i) => 0.08 + 0.14 * math.sin(i * 0.9).abs();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final l = levels.value;
+    final step = size.width / bars;
+    final width = step * 0.62;
+    final most = math.min(size.height, tallest);
+    final bottom = (size.height + most) / 2;
+    for (var i = 0; i < bars; i++) {
+      final v = l.isEmpty ? 0.0 : l[i * l.length ~/ bars].clamp(0.0, 1.0);
+      final h = most * math.max(v, _still(i));
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(i * step + (step - width) / 2, bottom - h, width, h),
+          Radius.circular(math.min(width * 0.3, h / 2)),
+        ),
+        Paint()
+          ..color = part > 0 && i / (bars - 1) <= part
+              ? color.withValues(alpha: 0.45 + 0.55 * v)
+              : rest,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(SoundPainter old) =>
+      old.levels != levels ||
+      old.part != part ||
+      old.bars != bars ||
+      old.color != color ||
+      old.rest != rest ||
+      old.tallest != tallest;
 }

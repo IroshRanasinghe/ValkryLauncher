@@ -27,6 +27,7 @@ import '../widgets/home_cards.dart';
 import '../widgets/live_map.dart';
 import '../widgets/place_search.dart';
 import '../widgets/song_art.dart';
+import '../widgets/sound_bars.dart' show SoundPainter;
 import '../widgets/street_map.dart';
 import 'apps_screen.dart';
 import 'camera_screen.dart';
@@ -894,7 +895,7 @@ class _Dock extends StatelessWidget {
                   if (slot.id != 'nav') divider,
                   if (player && slot.id == 'video')
                     const Expanded(
-                      flex: 4,
+                      flex: 5,
                       child: Padding(
                         padding: EdgeInsets.symmetric(horizontal: 6),
                         child: _PlayerBar(docked: true),
@@ -2031,55 +2032,72 @@ class _MusicPanel extends StatelessWidget {
         onTap: tap,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 15, 14, 12),
-          child: Column(
-            children: [
-              Row(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // Cockpit's card has no room for the wave below the song.
+              final tall = box.maxHeight > 150;
+              final lines = [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _text(15, FontWeight.w500),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  sub,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _text(12.5, FontWeight.w400, _Look.of(context).soft),
+                ),
+              ];
+              final progress = np.active
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: MediaProgress(
+                        touch: 26,
+                        np: np,
+                        color: _Look.of(context).accent,
+                      ),
+                    )
+                  : null;
+              return Column(
                 children: [
-                  _Cover(np: np, size: 67),
-                  const SizedBox(width: 18),
+                  Row(
+                    children: [
+                      _Cover(np: np, size: 67),
+                      const SizedBox(width: 18),
+                      Expanded(
+                        child: tall
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [...lines, ?progress],
+                              )
+                            : _WaveBeside(
+                                np: np,
+                                lines: lines,
+                                below: progress,
+                              ),
+                      ),
+                    ],
+                  ),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: _text(15, FontWeight.w500),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          sub,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: _text(
-                            12.5,
-                            FontWeight.w400,
-                            _Look.of(context).soft,
-                          ),
-                        ),
-                        if (np.active) ...[
-                          const SizedBox(height: 7),
-                          MediaProgress(
-                            np: np,
-                            color: _Look.of(context).accent,
-                          ),
-                        ],
-                      ],
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: tall ? SoundWave(part: np.playing ? 1 : 0) : null,
                     ),
                   ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      _skip(context, false),
+                      _PlayButton(np: np, size: 40),
+                      _skip(context, true),
+                    ],
+                  ),
                 ],
-              ),
-              const Spacer(),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _skip(context, false),
-                  _PlayButton(np: np, size: 40),
-                  _skip(context, true),
-                ],
-              ),
-            ],
+              );
+            },
           ),
         ),
       );
@@ -2129,99 +2147,108 @@ class _PlayerCard extends StatelessWidget {
                     : look.card,
               ),
             ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 14, 12),
-              child: Column(
-                children: [
-                  Row(
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: tap,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 14, 12),
+                  child: Column(
                     children: [
-                      _GlyphIcon(_Glyph.notes, size: 20, color: look.accent),
-                      const SizedBox(width: 14),
-                      Text(
-                        'NOW PLAYING',
-                        style: _text(
-                          12.5,
-                          FontWeight.w500,
-                          look.accent,
-                        ).copyWith(letterSpacing: 1),
-                      ),
-                      const Spacer(),
-                      PopupMenuButton<VoidCallback>(
-                        iconSize: 20,
-                        iconColor: look.ink,
-                        tooltip: 'More',
-                        onSelected: (run) => run(),
-                        itemBuilder: (_) => [
-                          PopupMenuItem(
-                            value: music,
-                            child: const Text('Open music'),
+                      Row(
+                        children: [
+                          _GlyphIcon(
+                            _Glyph.notes,
+                            size: 20,
+                            color: look.accent,
                           ),
-                          PopupMenuItem(
-                            value: () => _open(
-                              context,
-                              const SettingsScreen(
-                                section: SettingsSection.sound,
+                          const SizedBox(width: 14),
+                          Text(
+                            'NOW PLAYING',
+                            style: _text(
+                              12.5,
+                              FontWeight.w500,
+                              look.accent,
+                            ).copyWith(letterSpacing: 1),
+                          ),
+                          const Spacer(),
+                          PopupMenuButton<VoidCallback>(
+                            iconSize: 20,
+                            iconColor: look.ink,
+                            tooltip: 'More',
+                            onSelected: (run) => run(),
+                            itemBuilder: (_) => [
+                              PopupMenuItem(
+                                value: music,
+                                child: const Text('Open music'),
                               ),
-                            ),
-                            child: const Text('Sound'),
+                              PopupMenuItem(
+                                value: () => _open(
+                                  context,
+                                  const SettingsScreen(
+                                    section: SettingsSection.sound,
+                                  ),
+                                ),
+                                child: const Text('Sound'),
+                              ),
+                            ],
                           ),
+                        ],
+                      ),
+                      Row(
+                        children: [
+                          _Cover(np: np, size: 104),
+                          const SizedBox(width: 22),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: _text(20, FontWeight.w600),
+                                ),
+                                const SizedBox(height: 5),
+                                Text(
+                                  sub,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: _text(14),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(0, 10, 6, 0),
+                          child: np.active
+                              ? MediaProgress(
+                                  touch: 30,
+                                  color: look.accent,
+                                  np: np,
+                                  bar: (part) => SoundWave(part: part),
+                                )
+                              : const SoundWave(part: 0),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          inPlayer(Icons.shuffle_rounded, 'Shuffle'),
+                          _skip(context, false),
+                          _PlayButton(np: np, size: 57, solid: true),
+                          _skip(context, true),
+                          inPlayer(Icons.repeat_rounded, 'Repeat'),
                         ],
                       ),
                     ],
                   ),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: tap,
-                    child: Row(
-                      children: [
-                        _Cover(np: np, size: 104),
-                        const SizedBox(width: 22),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: _text(20, FontWeight.w600),
-                              ),
-                              const SizedBox(height: 5),
-                              Text(
-                                sub,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: _text(14),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(0, 10, 6, 0),
-                      child: np.active
-                          ? MediaProgress(
-                              np: np,
-                              bar: (part) => _SoundWave(part: part),
-                            )
-                          : const _SoundWave(part: 0),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      inPlayer(Icons.shuffle_rounded, 'Shuffle'),
-                      _skip(context, false),
-                      _PlayButton(np: np, size: 57, solid: true),
-                      _skip(context, true),
-                      inPlayer(Icons.repeat_rounded, 'Repeat'),
-                    ],
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -2231,28 +2258,38 @@ class _PlayerCard extends StatelessWidget {
   }
 }
 
-/// A sound wave that fills with colour as the song plays, and rises with the
+/// Bars that fill with colour as the song plays, and rise with the
 /// music. Android needs the microphone permission for the rising: until it is
-/// given the wave stands still, and a tap asks for it.
-class _SoundWave extends StatefulWidget {
-  const _SoundWave({required this.part});
+/// given they stand still, and a tap asks for it. Once answered, taps go
+/// to the card below.
+class SoundWave extends StatefulWidget {
+  const SoundWave({super.key, required this.part, this.bars = 24});
 
-  /// How much of the song has played, 0–1.
+  /// How much is in colour, 0–1: the part of the song that has played, or all
+  /// of it while music plays where the progress has its own line.
   final double part;
 
+  final int bars;
+
   @override
-  State<_SoundWave> createState() => _SoundWaveState();
+  State<SoundWave> createState() => _SoundWaveState();
 }
 
-class _SoundWaveState extends State<_SoundWave> {
+class _SoundWaveState extends State<SoundWave> {
   final _levels = ValueNotifier<List<double>>(const []);
   StreamSubscription<List<double>>? _sub;
   Timer? _quiet;
 
+  /// A tap asks for the permission.
+  bool _ask = false;
+
   @override
   void initState() {
     super.initState();
-    Extra.hasSoundPermission().then(_start);
+    Extra.hasSoundPermission().then((ok) {
+      if (mounted && !ok) setState(() => _ask = true);
+      _start(ok);
+    });
   }
 
   void _start(bool ok) {
@@ -2287,15 +2324,19 @@ class _SoundWaveState extends State<_SoundWave> {
   @override
   Widget build(BuildContext context) => GestureDetector(
     behavior: HitTestBehavior.opaque,
-    onTap: () async {
-      if (_sub == null) _start(await Extra.soundPermission());
-    },
+    onTap: !_ask
+        ? null
+        : () async {
+            setState(() => _ask = false);
+            _start(await Extra.soundPermission());
+          },
     child: RepaintBoundary(
       child: CustomPaint(
         size: Size.infinite,
-        painter: _SoundPainter(
+        painter: SoundPainter(
           _levels,
           part: widget.part,
+          bars: widget.bars,
           color: _Look.of(context).accent,
           rest: _Look.of(context).ink.withValues(alpha: 0.2),
         ),
@@ -2304,63 +2345,51 @@ class _SoundWaveState extends State<_SoundWave> {
   );
 }
 
-class _SoundPainter extends CustomPainter {
-  _SoundPainter(
-    this.levels, {
-    required this.part,
-    required this.color,
-    required this.rest,
-  }) : super(repaint: levels);
+/// The song's lines with a small wave to their right and the progress below.
+/// Where it is narrow the lines keep the room.
+class _WaveBeside extends StatelessWidget {
+  const _WaveBeside({required this.np, required this.lines, this.below});
 
-  final ValueNotifier<List<double>> levels;
-  final double part;
-
-  /// Of the part that has played, and of what is still to come.
-  final Color color, rest;
-
-  static const _count = 47;
-
-  /// The height of each bar without sound, 0–1: the same wave for every song,
-  /// as Android doesn't give launchers the song itself.
-  static final _shape = [
-    for (var i = 0; i < _count; i++)
-      0.2 + 0.5 * (math.sin(i * 0.5) * (0.65 + 0.35 * math.sin(i * 1.7))).abs(),
-  ];
+  final NowPlaying np;
+  final List<Widget> lines;
+  final Widget? below;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final l = levels.value;
-    const middle = _count ~/ 2;
-    const width = 3.4;
-    final step = (size.width - width) / (_count - 1);
-    final most = math.min(size.height, 60.0);
-    for (var i = 0; i < _count; i++) {
-      // Low notes in the middle, high ones at the ends.
-      final out = (i - middle).abs() / middle;
-      final v = l.isEmpty
-          ? 0.0
-          : l[(out * (l.length - 1)).round()].clamp(0.0, 1.0);
-      final h = most * (_shape[i] + v * (1 - _shape[i]));
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: Offset(width / 2 + i * step, size.height / 2),
-            width: width,
-            height: h,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final wave = math.min(box.maxWidth - 88, 64.0);
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: lines,
+                ),
+              ),
+              if (wave >= 26) ...[
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: wave,
+                  height: 28,
+                  child: SoundWave(
+                    part: np.playing ? 1 : 0,
+                    bars: wave > 44 ? 10 : 6,
+                  ),
+                ),
+              ],
+            ],
           ),
-          const Radius.circular(width / 2),
-        ),
-        Paint()..color = part > 0 && i / (_count - 1) <= part ? color : rest,
+          ?below,
+        ],
       );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_SoundPainter old) =>
-      old.levels != levels ||
-      old.part != part ||
-      old.color != color ||
-      old.rest != rest;
+    },
+  );
 }
 
 // ---------------------------------------------------------------------------

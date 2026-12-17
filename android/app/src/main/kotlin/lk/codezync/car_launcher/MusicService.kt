@@ -78,6 +78,10 @@ class MusicService : Service() {
     val soundSession: Int
         get() = if (prepared && player?.isPlaying == true) player?.audioSessionId ?: 0 else 0
 
+    /** An internet radio station is on, not a music file. */
+    val onRadio: Boolean
+        get() = queue.getOrNull(index)?.stream == true
+
     private var player: MediaPlayer? = null
     private lateinit var session: MediaSession
     private lateinit var audio: AudioManager

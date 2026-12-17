@@ -504,18 +504,17 @@ class _SkylineMusic extends StatelessWidget {
                         style: style,
                       ),
                     ),
-                  if (np.active) MediaProgress(np: np, color: look.accent),
+                  if (np.active)
+                    MediaProgress(np: np, color: look.accent, touch: 28),
                 ],
               ),
             ),
             Positioned(
-              right: 12,
-              top: 8,
-              child: Icon(
-                Icons.graphic_eq_rounded,
-                size: 18,
-                color: look.ink.withValues(alpha: 0.35),
-              ),
+              right: 16,
+              top: 9,
+              width: 118,
+              height: 24,
+              child: SoundWave(part: np.playing ? 1 : 0, bars: 16),
             ),
             Positioned(
               right: 9,

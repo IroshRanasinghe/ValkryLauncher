@@ -730,10 +730,9 @@ class _PlainPlayer extends StatelessWidget {
                     _Cover(np: np, size: 56),
                     const SizedBox(width: 14),
                     Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
+                      child: _WaveBeside(
+                        np: np,
+                        lines: [
                           for (final (line, style) in [
                             (title, _text(16, FontWeight.w500)),
                             (sub, _text(13, FontWeight.w400, look.soft)),
@@ -745,9 +744,15 @@ class _PlainPlayer extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: style,
                               ),
-                          const SizedBox(height: 3),
-                          MediaProgress(np: np, color: look.accent),
                         ],
+                        below: Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: MediaProgress(
+                            np: np,
+                            color: look.accent,
+                            touch: 22,
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -954,10 +959,9 @@ class _PlayerBar extends StatelessWidget {
               _Cover(np: np, size: docked ? 43 : 62),
               SizedBox(width: docked ? 10 : 13),
               Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                child: _WaveBeside(
+                  np: np,
+                  lines: [
                     for (final (line, style) in [
                       (title, _text(docked ? 13 : 15, FontWeight.w500)),
                       (
@@ -978,9 +982,14 @@ class _PlayerBar extends StatelessWidget {
                           style: style,
                         ),
                       ),
-                    if (np.active)
-                      MediaProgress(np: np, color: _Look.of(context).accent),
                   ],
+                  below: np.active
+                      ? MediaProgress(
+                          np: np,
+                          color: _Look.of(context).accent,
+                          touch: docked ? 18 : 28,
+                        )
+                      : null,
                 ),
               ),
               const SizedBox(width: 4),
