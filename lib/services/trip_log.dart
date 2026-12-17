@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 
 import 'car_link.dart';
 import 'drive_tracker.dart';
+import 'route_path.dart';
+import 'route_store.dart';
 import 'settings.dart';
 
 /// One saved drive.
@@ -30,6 +32,9 @@ class Trip {
 
   DateTime start, end;
   double km;
+
+  /// Finds the drive's route in [RouteStore].
+  int get id => start.millisecondsSinceEpoch;
 
   /// Time spent moving.
   int seconds;
@@ -293,6 +298,10 @@ class TripLog extends ChangeNotifier {
 
   /// The drive in progress, if any.
   Trip? current;
+  RouteRecorder _route = RouteRecorder();
+
+  /// The road driven so far in [current].
+  List<GeoPoint> get currentRoute => _route.points;
   DateTime? _lastMoving;
   double _lastTripKm = 0, _lastLiters = 0;
   int _lastSeconds = 0;
@@ -307,7 +316,9 @@ class TripLog extends ChangeNotifier {
     final raw = _s.raw('tripCurrent');
     if (raw != null && raw.isNotEmpty) {
       try {
-        current = Trip.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+        final m = jsonDecode(raw) as Map<String, dynamic>;
+        current = Trip.fromJson(m);
+        _route = RouteRecorder(m['route'] as String? ?? '');
         finish();
       } catch (_) {}
     }
@@ -346,6 +357,14 @@ class TripLog extends ChangeNotifier {
     expenses.sort((a, b) => b.date.compareTo(a.date));
   }
 
+  /// After a backup was restored: show its drives, and don't write the old
+  /// ones over them at the end of the next drive.
+  void reload() {
+    parked = null;
+    load();
+    notifyListeners();
+  }
+
   void _onDrive() {
     final d = DriveTracker.instance;
     final link = CarLink.instance;
@@ -372,6 +391,7 @@ class TripLog extends ChangeNotifier {
         fromLat: p?.latitude,
         fromLng: p?.longitude,
       );
+      _route = RouteRecorder();
       notifyListeners();
     }
     final c = current;
@@ -382,6 +402,16 @@ class TripLog extends ChangeNotifier {
       if (link.evMode) c.evKm += dKm;
       if (d.speedKmh > c.maxKmh) c.maxKmh = d.speedKmh;
       if (moving) c.end = now;
+      final p = d.lastPosition;
+      if (p != null) {
+        // GPS may come a little after the car starts moving.
+        c.fromLat ??= p.latitude;
+        c.fromLng ??= p.longitude;
+        // Kept up to date: the power often goes off before the drive ends.
+        c.toLat = p.latitude;
+        c.toLng = p.longitude;
+        _route.add(p.latitude, p.longitude, p.accuracy, p.timestamp);
+      }
       _score(c, now);
     }
     _lastTick = now;
@@ -390,6 +420,7 @@ class TripLog extends ChangeNotifier {
     if (_wasMoving && d.speedKmh < 2) {
       final p = d.lastPosition;
       if (p != null) _setParked(ParkedSpot(p.latitude, p.longitude, now));
+      _saveCurrent(); // the ignition may be switched off next
     }
     if (moving) _wasMoving = true;
     if (d.speedKmh < 2) _wasMoving = false;
@@ -447,7 +478,7 @@ class TripLog extends ChangeNotifier {
     final c = current;
     _s.setRaw(
       'tripCurrent',
-      c == null ? '' : jsonEncode(c.toJson()),
+      c == null ? '' : jsonEncode({...c.toJson(), 'route': _route.encode()}),
       notify: false,
     );
   }
@@ -463,21 +494,28 @@ class TripLog extends ChangeNotifier {
       c.toLng ??= p?.longitude;
       c.score = driveScore(c);
       trips.insert(0, c);
-      if (trips.length > _maxTrips) trips.removeRange(_maxTrips, trips.length);
+      if (_route.points.length > 1) RouteStore.save(c.id, _route.encode());
+      if (trips.length > _maxTrips) {
+        RouteStore.remove([for (final t in trips.skip(_maxTrips)) t.id]);
+        trips.removeRange(_maxTrips, trips.length);
+      }
       _saveTrips();
       lastFinished.value = c;
     }
+    _route = RouteRecorder();
     _saveCurrent();
     notifyListeners();
   }
 
   void deleteTrip(Trip t) {
     trips.remove(t);
+    RouteStore.remove([t.id]);
     _saveTrips();
     notifyListeners();
   }
 
   void clearTrips() {
+    RouteStore.remove([for (final t in trips) t.id]);
     trips.clear();
     _saveTrips();
     notifyListeners();

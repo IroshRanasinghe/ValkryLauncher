@@ -8,7 +8,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../widgets/car_view.dart';
 import 'headlights.dart' show LightSignal;
+import 'map_style.dart';
 import 'native_bridge.dart';
+import 'route_store.dart';
 import 'tpms.dart' show PressureUnit, TpmsSource;
 import 'wheel_buttons.dart';
 
@@ -333,6 +335,15 @@ class AppSettings extends ChangeNotifier {
       ThemeChoice.values[_prefs.getInt('theme') ?? ThemeChoice.auto.index];
   set theme(ThemeChoice v) {
     _prefs.setInt('theme', v.index);
+    notifyListeners();
+  }
+
+  /// Colours of the trip map.
+  MapStyle get mapStyle =>
+      MapStyle.values.asNameMap()[_prefs.getString('mapStyle')] ??
+      MapStyle.auto;
+  set mapStyle(MapStyle v) {
+    _prefs.setString('mapStyle', v.name);
     notifyListeners();
   }
 
@@ -745,8 +756,13 @@ class AppSettings extends ChangeNotifier {
   // ---- Backup ----
 
   /// Every setting as JSON (for backup files).
-  String exportJson() {
-    final out = <String, Object?>{'_app': 'car_launcher', '_version': 1};
+  /// [routes] are the drives' routes, which are kept outside the settings.
+  String exportJson({Map<String, String> routes = const {}}) {
+    final out = <String, Object?>{
+      '_app': 'car_launcher',
+      '_version': 1,
+      if (routes.isNotEmpty) '_routes': routes,
+    };
     for (final k in _prefs.getKeys()) {
       // Device-only.
       if (const {
@@ -776,6 +792,7 @@ class AppSettings extends ChangeNotifier {
       return false;
     }
     if (data is! Map || data['_app'] != 'car_launcher') return false;
+    await RouteStore.import(data['_routes']);
     for (final e in data.entries) {
       final k = e.key as String, v = e.value;
       if (k.startsWith('_')) continue;

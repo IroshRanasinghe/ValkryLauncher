@@ -144,11 +144,16 @@
         </receiver>
 
         <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="${mapsApiKey}" />
+        <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
     </application>
 
     <queries>
+        <!-- Google Maps needs Google Play services -->
+        <package android:name="com.google.android.gms" />
         <!-- List every launchable app for the app drawer and dock -->
         <intent>
             <action android:name="android.intent.action.MAIN"/>

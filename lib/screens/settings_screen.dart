@@ -6,8 +6,11 @@ import 'package:geolocator/geolocator.dart';
 import '../services/car_start.dart';
 import '../services/child_lock.dart';
 import '../services/extra_bridge.dart';
+import '../services/map_style.dart';
 import '../services/native_bridge.dart';
 import '../services/settings.dart';
+import '../services/trip_log.dart';
+import '../services/route_store.dart';
 import '../services/units.dart';
 import '../widgets/car_turner.dart';
 import '../widgets/car_view.dart';
@@ -742,6 +745,18 @@ class _LookPage extends StatelessWidget {
               label: (a) => a.label,
               dot: (a) => a.color ?? s.carColor,
               onSelect: (a) => s.accentChoice = a,
+            ),
+          ),
+          SettingsRow(
+            title: 'Map style',
+            subtitle:
+                'The map of your trips. Auto is Silver by day and Carbon at night.',
+            child: SettingsPills<MapStyle>(
+              values: MapStyle.values,
+              selected: s.mapStyle,
+              label: (m) => m.label,
+              dot: (m) => m == MapStyle.auto ? null : m.route ?? accent,
+              onSelect: (m) => s.mapStyle = m,
             ),
           ),
           SettingsRow(
@@ -1590,9 +1605,12 @@ class _AppPage extends StatelessWidget {
             'Back up settings',
             'Saves every setting to a file (e.g. on a USB drive)',
             () async {
+              final routes = await RouteStore.export([
+                for (final t in TripLog.instance.trips) t.id,
+              ]);
               final ok = await Extra.saveDocument(
                 'car_launcher_backup.json',
-                AppSettings.instance.exportJson(),
+                AppSettings.instance.exportJson(routes: routes),
               );
               if (context.mounted && ok) {
                 ScaffoldMessenger.of(
@@ -1609,6 +1627,7 @@ class _AppPage extends StatelessWidget {
               final text = await Extra.openDocument();
               if (text == null) return;
               final ok = await AppSettings.instance.importJson(text);
+              if (ok) TripLog.instance.reload();
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(

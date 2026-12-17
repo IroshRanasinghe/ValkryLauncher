@@ -162,6 +162,18 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
                 ProblemLog.clear(activity)
                 result.success(true)
             }
+            // A Google Maps key is built in and the unit has Google services.
+            "googleMaps" -> {
+                val pm = activity.packageManager
+                val key = pm.getApplicationInfo(activity.packageName, PackageManager.GET_META_DATA)
+                    .metaData?.getString("com.google.android.geo.API_KEY")
+                val services = try {
+                    pm.getApplicationInfo("com.google.android.gms", 0).enabled
+                } catch (e: PackageManager.NameNotFoundException) {
+                    false
+                }
+                result.success(!key.isNullOrBlank() && services)
+            }
             "deviceInfo" -> {
                 val info = activity.packageManager.getPackageInfo(activity.packageName, 0)
                 val dm = activity.resources.displayMetrics

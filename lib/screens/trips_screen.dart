@@ -4,10 +4,12 @@ import 'package:intl/intl.dart';
 import '../services/drive_notices.dart';
 import '../services/fuel_range.dart';
 import '../services/more_bridge.dart';
+import '../services/place_names.dart';
 import '../services/settings.dart';
 import '../services/trip_log.dart';
 import '../services/units.dart';
 import '../widgets/dash_card.dart';
+import '../widgets/trip_map.dart';
 import 'fuel_qr_screen.dart';
 
 enum TripsTab { trips, fuel, costs, parked }
@@ -161,6 +163,7 @@ class _TripsTab extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final cur = log.current;
+    final drives = [?cur, ...log.trips];
     return Column(
       children: [
         SizedBox(
@@ -202,20 +205,24 @@ class _TripsTab extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         Expanded(
-          child: log.trips.isEmpty
+          child: drives.isEmpty
               ? Center(
                   child: Text(
-                    'Drives are saved here automatically.\nA drive ends after 3 minutes parked.',
+                    'The places you go are saved here automatically.\n'
+                    'A drive ends after 3 minutes parked.',
                     textAlign: TextAlign.center,
                     style: t.titleMedium?.copyWith(color: muted),
                   ),
                 )
               : DashCard(
                   padding: 8,
-                  child: ListView.separated(
-                    itemCount: log.trips.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
-                    itemBuilder: (context, i) => _TripRow(log.trips[i]),
+                  child: ListenableBuilder(
+                    listenable: PlaceNames.instance,
+                    builder: (context, _) => ListView.separated(
+                      itemCount: drives.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (_, i) => _PlaceRow(drives[i]),
+                    ),
                   ),
                 ),
         ),
@@ -233,94 +240,199 @@ int? _avgScore(Iterable<Trip> trips) {
   return (scored.reduce((a, b) => a + b) / scored.length).round();
 }
 
-class _TripRow extends StatelessWidget {
-  const _TripRow(this.trip);
+String _when(Trip t) {
+  final time = DateFormat('h:mm a');
+  final end = t == TripLog.instance.current ? 'now' : time.format(t.end);
+  return '${DateFormat('EEE d MMM').format(t.start)}, '
+      '${time.format(t.start)} – $end';
+}
+
+/// Where the drive went, or the date while the name isn't known.
+String _placeTitle(Trip t) => t == TripLog.instance.current
+    ? 'Driving now'
+    : PlaceNames.instance.of(t.toLat, t.toLng) ?? _when(t);
+
+/// "From Nugegoda · Wed 16 Dec, ...", without what the title already says.
+String _placeDetails(Trip t) {
+  final from = PlaceNames.instance.of(t.fromLat, t.fromLng);
+  return [
+    if (from != null) 'From $from',
+    if (_placeTitle(t) != _when(t)) _when(t),
+    Units.distance(t.km),
+    _duration(t.seconds),
+  ].join('  ·  ');
+}
+
+/// One place the driver went to. A tap shows the way there on the map.
+class _PlaceRow extends StatelessWidget {
+  const _PlaceRow(this.trip);
+
+  final Trip trip;
+
+  Future<void> _delete(BuildContext context) async {
+    if (trip == TripLog.instance.current) return; // still driving
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Delete this drive?'),
+        content: Text('${_when(trip)} · ${Units.distance(trip.km)}'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) TripLog.instance.deleteTrip(trip);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final score = trip.score;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      leading: Icon(Icons.place_rounded, color: accent, size: 36),
+      title: Text(
+        _placeTitle(trip),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+      ),
+      subtitle: Text(
+        _placeDetails(trip),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: t.bodyLarge?.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (score != null)
+            Tooltip(
+              message: driveTip(trip),
+              child: CircleAvatar(
+                radius: 20,
+                backgroundColor: scoreColor(score),
+                child: Text(
+                  '$score',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+            ),
+          const SizedBox(width: 8),
+          const Icon(Icons.chevron_right_rounded, size: 34),
+        ],
+      ),
+      onLongPress: () => _delete(context),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute<void>(builder: (_) => TripMapScreen(trip: trip)),
+      ),
+    );
+  }
+}
+
+/// The path of one drive on the whole screen.
+class TripMapScreen extends StatelessWidget {
+  const TripMapScreen({super.key, required this.trip});
 
   final Trip trip;
 
   @override
   Widget build(BuildContext context) {
+    final nav = AppSettings.instance.dockApp('nav');
     final t = Theme.of(context).textTheme;
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    final day = DateFormat('EEE d MMM').format(trip.start);
-    final time =
-        '${DateFormat('h:mm a').format(trip.start)} – ${DateFormat('h:mm a').format(trip.end)}';
-    Widget stat(String label, String v) => SizedBox(
-      width: 110,
+    final lat = trip.toLat, lng = trip.toLng;
+    Widget stat(String label, String value) => Padding(
+      padding: const EdgeInsets.only(left: 20),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(v, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-          Text(label, style: t.bodySmall?.copyWith(color: muted)),
+          Text(
+            value,
+            style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          Text(label, style: t.bodySmall),
         ],
       ),
     );
-    return InkWell(
-      onLongPress: () async {
-        final ok = await showDialog<bool>(
-          context: context,
-          builder: (c) => AlertDialog(
-            title: const Text('Delete this drive?'),
-            content: Text('$day, $time · ${Units.distance(trip.km)}'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(c, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(c, true),
-                child: const Text('Delete'),
-              ),
-            ],
-          ),
-        );
-        if (ok == true) TripLog.instance.deleteTrip(trip);
-      },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        child: Row(
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
           children: [
-            if (trip.score == null)
-              Icon(Icons.route_rounded, color: accent, size: 30)
-            else
-              Tooltip(
-                message: driveTip(trip),
-                child: CircleAvatar(
-                  radius: 22,
-                  backgroundColor: scoreColor(trip.score!),
-                  child: Text(
-                    '${trip.score}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 17,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: ListenableBuilder(
+                      listenable: PlaceNames.instance,
+                      builder: (_, _) => Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _placeTitle(trip),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: t.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            _placeDetails(trip),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    day,
-                    style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                  stat('average', Units.speed(trip.avgKmh)),
+                  stat('top', Units.speed(trip.maxKmh)),
+                  if (trip.evKm > 0 && trip.km > 0)
+                    stat('EV', '${(trip.evKm * 100 / trip.km).round()}%'),
+                  if (trip.kmL != null)
+                    stat('economy', Units.economy(trip.kmL!)),
+                  if (lat != null &&
+                      lng != null &&
+                      trip != TripLog.instance.current) ...[
+                    const SizedBox(width: 20),
+                    FilledButton.icon(
+                      icon: const Icon(Icons.navigation_rounded),
+                      label: const Text('Go there again'),
+                      onPressed: () => More.showPlace(
+                        lat,
+                        lng,
+                        label: 'End of drive',
+                        package: nav == null || nav.startsWith('builtin:')
+                            ? null
+                            : nav,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 12),
+                  IconButton.filledTonal(
+                    iconSize: 30,
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.pop(context),
                   ),
-                  Text(time, style: t.bodyMedium?.copyWith(color: muted)),
                 ],
               ),
             ),
-            stat('distance', Units.distance(trip.km)),
-            stat('moving', _duration(trip.seconds)),
-            stat('average', Units.speed(trip.avgKmh)),
-            stat('top', Units.speed(trip.maxKmh)),
-            stat(
-              trip.evKm > 0
-                  ? 'EV ${(trip.evKm * 100 / trip.km).round()}%'
-                  : 'economy',
-              trip.kmL == null ? '—' : Units.economy(trip.kmL!),
-            ),
+            Expanded(child: TripMap(trip: trip)),
           ],
         ),
       ),

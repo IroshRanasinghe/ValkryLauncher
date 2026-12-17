@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:car_launcher/screens/home_screen.dart';
 import 'package:car_launcher/services/drive_tracker.dart';
+import 'package:car_launcher/services/place_names.dart';
+import 'package:car_launcher/services/route_store.dart';
 import 'package:car_launcher/services/settings.dart';
 import 'package:car_launcher/services/weather_service.dart';
 import 'package:car_launcher/widgets/car_view.dart';
@@ -28,6 +30,8 @@ class _AlwaysWrite extends LocalFileComparator {
 
 Future<void> loadFonts() async {
   LiveMap.loadTiles = false;
+  PlaceNames.online = false;
+  RouteStore.memory ??= {};
   CarStage.animate = false;
   final current = goldenFileComparator;
   if (current is LocalFileComparator && current is! _AlwaysWrite) {

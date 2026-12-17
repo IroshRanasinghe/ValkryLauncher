@@ -33,6 +33,14 @@ android {
 
         // The app is in English only: leave out the libraries' other languages.
         resourceConfigurations += listOf("en")
+
+        // Google Maps key: "maps.apiKey=..." in android/local.properties, which
+        // is never committed. Without it the app shows OpenStreetMap instead.
+        val local = Properties().apply {
+            val f = rootProject.file("local.properties")
+            if (f.exists()) f.inputStream().use { load(it) }
+        }
+        manifestPlaceholders["mapsApiKey"] = local.getProperty("maps.apiKey", "")
     }
 
     // Release key, kept outside the project (~/car_launcher_keys). Every

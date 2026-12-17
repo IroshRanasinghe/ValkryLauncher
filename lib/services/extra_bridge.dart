@@ -248,6 +248,10 @@ class Extra {
   static Future<bool> setBrightness(int v) async =>
       await _call<bool>('setBrightness', {'value': v}) ?? false;
 
+  /// Google Maps can be shown inside the launcher.
+  static Future<bool> googleMaps() async =>
+      await _call<bool>('googleMaps') ?? false;
+
   static Future<void> bringToFront() => _call('bringToFront');
 
   // ---- Sensors ----
