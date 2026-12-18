@@ -65,6 +65,48 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
         }
     }
 
+    /**
+     * Lets the driver pick a file of one of [mimes]; [done] gets null when
+     * nothing was picked. Android's own picker first, showing the unit's
+     * internal storage, which Android 7 to 10 hide unless asked. Some head
+     * units leave that picker out of their Android: then any app that picks
+     * files, such as the unit's file manager or gallery.
+     */
+    fun pickFile(mimes: Array<String>, done: (android.net.Uri?) -> Unit) {
+        fun Intent.files() = apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mimes.singleOrNull() ?: "*/*"
+            if (mimes.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, mimes)
+        }
+        val own = Intent(Intent.ACTION_OPEN_DOCUMENT).files()
+            .putExtra("android.provider.extra.SHOW_ADVANCED", true)
+            .putExtra("android.content.extra.SHOW_ADVANCED", true) // Android 7-9
+        val any = Intent(Intent.ACTION_GET_CONTENT).files()
+        val picked = { code: Int, data: Intent? ->
+            done(if (code == Activity.RESULT_OK) data?.data else null)
+        }
+        if (tryStartForResult(own, picked) || tryStartForResult(any, picked)) return
+        android.widget.Toast.makeText(
+            activity,
+            "This unit has no app for choosing files. Install a file manager, then try again.",
+            android.widget.Toast.LENGTH_LONG,
+        ).show()
+        done(null)
+    }
+
+    /** False when no app on the unit opens [intent]. */
+    private fun tryStartForResult(intent: Intent, done: (Int, Intent?) -> Unit): Boolean {
+        val code = nextCode++
+        resultCallbacks[code] = done
+        return try {
+            activity.startActivityForResult(intent, code)
+            true
+        } catch (e: android.content.ActivityNotFoundException) {
+            resultCallbacks.remove(code)
+            false
+        }
+    }
+
     fun onPermissionsResult(code: Int): Boolean {
         val cb = permissionCallbacks.remove(code) ?: return false
         cb(); return true
@@ -256,11 +298,8 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
                     "pickFuelQr" -> "fuelqr_"
                     else -> "wallpaper_"
                 }
-                val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
-                    .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
-                startForResult(i) { code, data ->
-                    val uri = data?.data
-                    if (code != Activity.RESULT_OK || uri == null) return@startForResult result.success(null)
+                pickFile(arrayOf("image/*")) { uri ->
+                    if (uri == null) return@pickFile result.success(null)
                     io.execute {
                         val path = try {
                             val f = File(activity.filesDir, "$prefix${System.currentTimeMillis()}.img")
@@ -306,11 +345,8 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
                 }
             }
             "openDocument" -> {
-                val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
-                    .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                startForResult(i) { code, data ->
-                    val uri = data?.data
-                    if (code != Activity.RESULT_OK || uri == null) return@startForResult result.success(null)
+                pickFile(arrayOf("*/*")) { uri ->
+                    if (uri == null) return@pickFile result.success(null)
                     val text = try {
                         activity.contentResolver.openInputStream(uri)!!.use {
                             String(it.readBytes().take(2_000_000).toByteArray())
@@ -325,11 +361,8 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
             // A 3D car file from the seller (a zip made by tool/car_turn/any_car.py):
             // unpacked into its own folder; the folder of the one before is deleted.
             "openCarFile" -> {
-                val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
-                    .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                startForResult(i) { code, data ->
-                    val uri = data?.data
-                    if (code != Activity.RESULT_OK || uri == null) return@startForResult result.success(null)
+                pickFile(arrayOf("*/*")) { uri ->
+                    if (uri == null) return@pickFile result.success(null)
                     io.execute {
                         val dir = File(activity.filesDir, "car3d_${System.currentTimeMillis()}")
                         val error = try {

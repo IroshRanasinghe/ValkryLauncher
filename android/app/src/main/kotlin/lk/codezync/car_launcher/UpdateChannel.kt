@@ -109,18 +109,10 @@ class UpdateChannel(
 
             // Pick an APK (USB drive, Downloads...) and copy it in.
             "pickApk" -> {
-                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "*/*"
-                    putExtra(
-                        Intent.EXTRA_MIME_TYPES,
-                        arrayOf("application/vnd.android.package-archive", "application/octet-stream"),
-                    )
-                }
-                extra.startForResult(intent) { code, data ->
-                    val uri = data?.data
-                    if (code != Activity.RESULT_OK || uri == null) {
-                        result.success(null); return@startForResult
+                val apk = arrayOf("application/vnd.android.package-archive", "application/octet-stream")
+                extra.pickFile(apk) { uri ->
+                    if (uri == null) {
+                        result.success(null); return@pickFile
                     }
                     io.execute {
                         try {
