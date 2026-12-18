@@ -5,6 +5,7 @@ import 'package:car_launcher/screens/start_splash.dart';
 import 'package:car_launcher/services/app_nav.dart';
 import 'package:car_launcher/services/car_start.dart';
 import 'package:car_launcher/services/settings.dart';
+import 'package:car_launcher/services/welcome_voice.dart';
 import 'package:car_launcher/services/wheel_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -45,6 +46,7 @@ void main() {
     start = null;
     ready = true;
     StartSplash.forget();
+    WelcomeVoice.forgetChime();
   });
 
   final splash = find.byType(StartSplash);
@@ -125,5 +127,47 @@ void main() {
     unawaited(StartSplash.show());
     await pumpFor(t, 22000);
     expect(splash, findsNothing);
+  });
+
+  testWidgets('the chime plays as the welcome screen shows, once', (t) async {
+    await open(t);
+    AppSettings.instance.welcomeChime = WelcomeChime.soft;
+    final played = <List<Object?>>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('car_launcher/voice'),
+      (c) async {
+        if (c.method == 'speak') {
+          played.add((c.arguments as Map)['files'] as List<Object?>);
+        }
+        return 'done';
+      },
+    );
+    start = 'wake';
+    await CarStart.check();
+    await pumpFor(t, 500);
+    expect(splash, findsOneWidget);
+    expect(played, [
+      ['assets/voice/chime_soft.ogg'],
+    ]);
+    await pumpFor(t, 6000);
+  });
+
+  testWidgets('no chime when it is set to None', (t) async {
+    await open(t);
+    AppSettings.instance.welcomeChime = WelcomeChime.none;
+    var calls = 0;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('car_launcher/voice'),
+      (c) async {
+        calls++;
+        return 'done';
+      },
+    );
+    start = 'wake';
+    await CarStart.check();
+    await pumpFor(t, 500);
+    expect(splash, findsOneWidget);
+    expect(calls, 0);
+    await pumpFor(t, 6000);
   });
 }
