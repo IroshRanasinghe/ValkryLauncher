@@ -36,7 +36,10 @@ class CarStartCheck(private val context: Context) {
         Moment(prefs.getInt("boot", -1), prefs.getLong("elapsed", 0), prefs.getLong("slept", 0))
 
     fun screenOff() {
-        prefs.edit().putLong("screenOffAt", SystemClock.elapsedRealtime()).apply()
+        prefs.edit()
+            .putLong("screenOffAt", SystemClock.elapsedRealtime())
+            .putInt("screenOffBoot", now().boot)
+            .apply()
     }
 
     /** What happened since the last check. Each start is told only once. */
@@ -47,18 +50,25 @@ class CarStartCheck(private val context: Context) {
         val last = last()
         val now = now()
         val offAt = prefs.getLong("screenOffAt", 0)
-        val kind = kindOf(last, now, offAt)
+        val offBoot = if (prefs.contains("screenOffBoot")) prefs.getInt("screenOffBoot", -1) else null
+        val off = screenOffFor(offAt, offBoot, now)
+        val kind = kindOf(last, now, if (off == null) 0 else now.elapsed - off)
         val edit = prefs.edit()
             .putInt("boot", now.boot)
             .putLong("elapsed", now.elapsed)
             .putLong("slept", now.slept)
             .remove("screenOffAt")
+            .remove("screenOffBoot")
         // For the problem report: what this unit does when the car starts.
         if (kind != Kind.NONE || offAt > 0) {
             val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date())
             val line = "$time $kind: boot ${last?.boot} to ${now.boot}, up ${now.elapsed / 1000} s, " +
-                "slept ${(now.slept - (last?.slept ?: 0)) / 1000} s, " +
-                "screen off ${if (offAt > 0) "${(now.elapsed - offAt) / 1000} s" else "not seen"}"
+                "slept ${sleptSince(last, now) / 1000} s, " +
+                "screen off ${when {
+                    off != null -> "${off / 1000} s"
+                    offAt > 0 -> "before a restart"
+                    else -> "not seen"
+                }}"
             edit.putString("log", (history(context).lines().filter { it.isNotEmpty() } + line).takeLast(10).joinToString("\n"))
         }
         edit.apply()
@@ -74,10 +84,25 @@ class CarStartCheck(private val context: Context) {
         fun history(context: Context): String =
             context.getSharedPreferences("carStart", Context.MODE_PRIVATE).getString("log", null) ?: ""
 
+        /** A new boot sets both clocks back to nothing. */
+        private fun newBoot(last: Moment, now: Moment) =
+            now.boot != last.boot || now.elapsed < last.elapsed
+
+        /** Deep sleep since [last]. After a new boot only this boot's sleep is known. */
+        fun sleptSince(last: Moment?, now: Moment): Long =
+            if (last == null || newBoot(last, now)) now.slept else now.slept - last.slept
+
+        /**
+         * How long ago the screen went off, or null when that is not known: the
+         * elapsed clock starts again at each boot, so a time from another boot means nothing.
+         */
+        fun screenOffFor(offAt: Long, offBoot: Int?, now: Moment): Long? =
+            if (offAt <= 0 || offBoot != now.boot || offAt > now.elapsed) null else now.elapsed - offAt
+
         fun kindOf(last: Moment?, now: Moment, screenOffAt: Long): Kind {
             if (last == null) return if (now.elapsed < JUST_BOOTED) Kind.START else Kind.NONE
-            if (now.boot != last.boot || now.elapsed < last.elapsed) return Kind.START
-            val slept = now.slept - last.slept
+            if (newBoot(last, now)) return Kind.START
+            val slept = sleptSince(last, now)
             return when {
                 slept >= NEW_DRIVE -> Kind.START
                 screenOffAt > 0 && now.elapsed - screenOffAt >= NEW_DRIVE -> Kind.START

@@ -44,4 +44,32 @@ class CarStartCheckTest {
 
     @Test fun `screen off for a little without sleeping is nothing`() =
         assertEquals(Kind.NONE, kind(before, Moment(5, 65 * min, 0), screenOffAt = 61 * min))
+
+    @Test fun `sleep in the same boot is what was added since`() =
+        assertEquals(2 * min, CarStartCheck.sleptSince(before.copy(slept = 3 * min), Moment(5, 70 * min, 5 * min)))
+
+    @Test fun `after a new boot sleep counts from the boot, never below nothing`() =
+        // From the problem report: boot 22 to 23, the old boot had slept for 24 h.
+        assertEquals(0L, CarStartCheck.sleptSince(Moment(22, 100_398_000, 88_488_000), Moment(23, 104_000, 0)))
+
+    @Test fun `a boot without a boot count is still seen by the clock going back`() =
+        assertEquals(min, CarStartCheck.sleptSince(Moment(-1, 600 * min, 500 * min), Moment(-1, 5 * min, min)))
+
+    @Test fun `the first check counts from the boot`() =
+        assertEquals(min, CarStartCheck.sleptSince(null, Moment(1, 5 * min, min)))
+
+    @Test fun `screen off in this boot is how long ago it went off`() =
+        assertEquals(14 * min, CarStartCheck.screenOffFor(61 * min, 5, Moment(5, 75 * min, 0)))
+
+    @Test fun `screen off before a reboot is not known`() =
+        assertEquals(null, CarStartCheck.screenOffFor(61 * min, 5, Moment(6, 75 * min, 0)))
+
+    @Test fun `screen off later than now on the clock is from an old boot`() =
+        assertEquals(null, CarStartCheck.screenOffFor(61 * min, -1, Moment(-1, 2 * min, 0)))
+
+    @Test fun `screen off saved before the boot was kept with it is not known`() =
+        assertEquals(null, CarStartCheck.screenOffFor(61 * min, null, Moment(5, 75 * min, 0)))
+
+    @Test fun `no screen off is none`() =
+        assertEquals(null, CarStartCheck.screenOffFor(0, 5, Moment(5, 75 * min, 0)))
 }
