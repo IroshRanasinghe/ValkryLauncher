@@ -7,7 +7,9 @@ import '../services/car_start.dart';
 import '../services/child_lock.dart';
 import '../services/extra_bridge.dart';
 import '../services/map_style.dart';
+import '../services/licence_code.dart' show groupCode;
 import '../services/native_bridge.dart';
+import '../services/remote_config.dart';
 import '../services/settings.dart';
 import '../services/trip_log.dart';
 import '../services/route_store.dart';
@@ -30,6 +32,7 @@ import 'start_splash.dart';
 import 'steering_wheel_page.dart';
 import 'tyres_page.dart';
 import 'update_section.dart';
+import 'welcome_voice_settings.dart';
 
 enum SettingsSection {
   look('Appearance', Icons.wb_sunny_outlined),
@@ -716,7 +719,7 @@ class _LookPage extends StatelessWidget {
           SettingsRow(
             title: 'Layout',
             child: SettingsPills<HomeLayout>(
-              values: HomeLayout.available,
+              values: s.layouts,
               selected: s.layout,
               label: (l) => l.label,
               onSelect: (l) => s.layout = l,
@@ -1268,23 +1271,45 @@ class _StartPage extends StatelessWidget {
     return Column(
       children: [
         SettingsGroup('When the car starts', [
-          SettingsRow(
-            title: 'Start action',
+          SettingsSwitch(
+            title: 'Resume the music',
             subtitle:
-                'Runs a few seconds after the head unit turns on '
-                '(a fresh start, or waking after 10+ minutes off)',
-            child: SettingsPills<StartAction>(
-              values: StartAction.values,
-              selected: s.startAction,
-              label: (a) => a.label,
-              onSelect: (a) => s.startAction = a,
-            ),
+                'Carries on with the song from the last drive. Turns the '
+                'radio off',
+            value: s.startMusic,
+            onChanged: (v) => s.startMusic = v,
+          ),
+          SettingsSwitch(
+            title: 'Play the radio',
+            subtitle: switch (s.dockApp('radio')) {
+              null || 'builtin:radio' =>
+                'The last internet radio station. Turns the music off',
+              final pkg =>
+                'Opens ${NativeBridge.findApp(pkg)?.label ?? 'the radio app'}. '
+                    'Turns the music off',
+            },
+            value: s.startRadio,
+            onChanged: (v) => s.startRadio = v,
+          ),
+          SettingsSwitch(
+            title: 'Open navigation',
+            subtitle: 'Opens the map app on the dock',
+            value: s.startNav,
+            onChanged: (v) => s.startNav = v,
+          ),
+          SettingsSwitch(
+            title: 'Open Car Launcher last',
+            subtitle:
+                'Comes back to the home screen once the rest has run. '
+                'Navigation keeps going behind it',
+            value: s.startEndHome,
+            onChanged: (v) => s.startEndHome = v,
           ),
           SettingsRow(
             title: 'Also open these apps',
             subtitle:
-                'Opened one after another before the start action, e.g. a '
-                'dashcam or OBD app',
+                'Opened one after another before the music, radio and '
+                'navigation, e.g. a dashcam or OBD app',
             child: Wrap(
               spacing: 10,
               runSpacing: 10,
@@ -1333,6 +1358,9 @@ class _StartPage extends StatelessWidget {
             CarStart.run,
           ),
         ]),
+        // Not const: redraws with the page when a setting changes.
+        // ignore: prefer_const_constructors
+        WelcomeVoiceSettings(),
         SettingsGroup('Music', [
           const SettingsLink(
             Icons.music_note_outlined,
@@ -1340,6 +1368,38 @@ class _StartPage extends StatelessWidget {
             'Shows the song, cover and controls on the home screen. '
                 'Also needed for the next-turn card.',
             NativeBridge.openNotificationAccess,
+          ),
+        ]),
+        SettingsGroup('Volume', [
+          SettingsSwitch(
+            title: 'Volume button',
+            subtitle:
+                'In the top bar. Its ring shows the level. Tap for the '
+                'volume, hold to mute.',
+            value: s.volumeButton,
+            onChanged: (v) => s.volumeButton = v,
+          ),
+          SettingsSwitch(
+            title: 'Two fingers up or down for volume',
+            subtitle: 'Anywhere on the home screen.',
+            value: s.twoFingerVolume,
+            onChanged: (v) => s.twoFingerVolume = v,
+          ),
+          SettingsSwitch(
+            title: 'Two fingers right or left for music',
+            subtitle:
+                'Right for the next song or station, left for the one '
+                'before.',
+            value: s.twoFingerMusic,
+            onChanged: (v) => s.twoFingerMusic = v,
+          ),
+          SettingsSwitch(
+            title: 'Our volume pop-up',
+            subtitle:
+                "The volume keys show Car Launcher's own pop-up instead of "
+                "Android's, while Car Launcher is open.",
+            value: s.ownVolumePopup,
+            onChanged: (v) => s.ownVolumePopup = v,
           ),
         ]),
       ],
@@ -1529,6 +1589,7 @@ class _AppPage extends StatelessWidget {
           ),
         ]),
         const UpdateSection(),
+        if (RemoteConfig.instance.enabled) const _OnlineSettings(),
         SettingsGroup('Backup', [
           SettingsLink(
             Icons.save_alt_rounded,
@@ -1641,6 +1702,40 @@ class _AppPage extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Whether the admin website reaches this unit.
+class _OnlineSettings extends StatelessWidget {
+  const _OnlineSettings();
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: RemoteConfig.instance,
+    builder: (context, _) {
+      final r = RemoteConfig.instance;
+      return SettingsGroup('Online settings', [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(
+            r.connected ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
+            color: accent,
+          ),
+          title: Text(
+            r.waiting
+                ? 'New settings apply once you\'re parked'
+                : r.connected
+                ? 'Up to date'
+                : 'Waiting for internet',
+            style: _titleStyle,
+          ),
+          subtitle: Text(
+            'Your administrator can change some settings from a website.'
+            '${r.unitCode.isEmpty ? '' : ' Unit code ${groupCode(r.unitCode)}'}',
+          ),
+        ),
+      ]);
+    },
+  );
 }
 
 /// Shows the chosen app and lets the user pick another.

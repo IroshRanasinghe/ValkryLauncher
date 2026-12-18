@@ -128,6 +128,11 @@ class Licence extends ChangeNotifier {
     locked = trialOver;
   }
 
+  /// The code drivers read out, also on copies that need no licence.
+  Future<String> readUnitCode() async => unitCode.isNotEmpty
+      ? unitCode
+      : unitCodeFor(await _unitId(await SharedPreferences.getInstance()));
+
   /// Keeps counting while the launcher runs.
   void start() {
     if (!enforced || licensed || _timer != null) return;

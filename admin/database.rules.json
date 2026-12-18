@@ -1,0 +1,108 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "admins": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "config": {
+      "global": {
+        ".read": true,
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+        "rev": {
+          ".validate": "newData.isNumber()"
+        },
+        "settings": {
+          "$key": {
+            ".validate": "$key.matches(/^[A-Za-z0-9_]{2,40}$/) && newData.hasChildren(['v','lock','at'])",
+            "v": { ".validate": "newData.isBoolean() || newData.isNumber() || (newData.isString() && newData.val().length <= 40) || newData.hasChild('0')" },
+            "lock": {
+              ".validate": "newData.isBoolean()"
+            },
+            "at": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      },
+      "units": {
+        ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+        "$code": {
+          ".read": true,
+          ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+          ".validate": "$code.matches(/^[0-9A-HJKMNP-TV-Z]{8}$/)",
+          "rev": {
+            ".validate": "newData.isNumber()"
+          },
+          "settings": {
+            "$key": {
+              ".validate": "$key.matches(/^[A-Za-z0-9_]{2,40}$/) && newData.hasChildren(['v','lock','at'])",
+              "v": { ".validate": "newData.isBoolean() || newData.isNumber() || (newData.isString() && newData.val().length <= 40) || newData.hasChild('0')" },
+              "lock": {
+                ".validate": "newData.isBoolean()"
+              },
+              "at": {
+                ".validate": "newData.isNumber()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "units": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$code": {
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+        ".validate": "$code.matches(/^[0-9A-HJKMNP-TV-Z]{8}$/) && newData.hasChildren(['name','addedAt'])",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60"
+        },
+        "addedAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "status": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$code": {
+        ".write": "(auth != null && root.child('admins').child(auth.uid).val() === true) || (newData.exists() && root.child('units').child($code).exists())",
+        ".validate": "newData.hasChildren(['version','layout','revAll','revMine','seen'])",
+        "version": {
+          ".validate": "newData.isString() && newData.val().length <= 20"
+        },
+        "layout": {
+          ".validate": "newData.isString() && newData.val().length <= 30"
+        },
+        "revAll": {
+          ".validate": "newData.isNumber()"
+        },
+        "revMine": {
+          ".validate": "newData.isNumber()"
+        },
+        "seen": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}

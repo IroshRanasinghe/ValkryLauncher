@@ -10,8 +10,10 @@ import 'drive_tracker.dart';
 import 'extra_bridge.dart';
 import 'licence.dart';
 import 'native_bridge.dart';
+import 'radio_service.dart';
 import 'settings.dart';
 import 'trip_log.dart';
+import 'welcome_voice.dart';
 
 /// What happens when the car is started: reset the trip and run the chosen
 /// start action (resume music, open navigation or play radio).
@@ -54,6 +56,10 @@ class CarStart {
     }
     // Give the head unit a moment to finish waking (Bluetooth, audio).
     await Future<void>.delayed(const Duration(seconds: 4));
+    // The spoken welcome, once the welcome screen has gone. Music and the
+    // start apps wait for it, so they don't talk over each other.
+    await StartSplash.closed;
+    await WelcomeVoice.play();
     // Extra apps first (dashcam, OBD app...), a few seconds apart.
     if (s.startApps.isNotEmpty) {
       for (final pkg in s.startApps) {
@@ -65,16 +71,38 @@ class CarStart {
         await Future<void>.delayed(const Duration(seconds: 1));
       }
     }
-    switch (s.startAction) {
-      case StartAction.none:
-        break;
-      case StartAction.music:
-        await resumeMusic();
-      case StartAction.nav:
-        _open(s.dockApp('nav'));
-      case StartAction.radio:
-        _open(s.dockApp('radio'));
+    // Then each step that is switched on: the sound, navigation, and back
+    // to the launcher.
+    var away = false;
+    if (s.startMusic) {
+      await resumeMusic();
+      away = true;
+    } else if (s.startRadio) {
+      away = !await playRadio();
     }
+    if (s.startNav) {
+      if (away) await Future<void>.delayed(const Duration(seconds: 2));
+      _open(s.dockApp('nav'));
+      away = true;
+    }
+    if (s.startEndHome && away) {
+      await Future<void>.delayed(const Duration(seconds: 4));
+      await Extra.bringToFront();
+    }
+  }
+
+  /// Plays the radio: the last internet radio station, right here, or the
+  /// radio app when the dock's radio is another app. False when an app was
+  /// opened.
+  static Future<bool> playRadio() async {
+    final pkg = AppSettings.instance.dockApp('radio');
+    final station = RadioService.lastStation;
+    if ((pkg == null || pkg == 'builtin:radio') && station != null) {
+      await RadioService.play(station);
+      return true;
+    }
+    _open(pkg);
+    return pkg == null || pkg.startsWith('builtin:');
   }
 
   /// Remembers which app plays music.

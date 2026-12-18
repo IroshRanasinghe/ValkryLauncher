@@ -1,0 +1,9 @@
+{
+  "name": "valkry-admin",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "firebase emulators:start --project demo-valkry",
+    "test": "firebase emulators:exec --only auth,database --project demo-valkry \"$npm_node_execpath --test\""
+  }
+}

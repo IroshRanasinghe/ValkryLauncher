@@ -13,6 +13,8 @@ import '../services/extra_bridge.dart';
 import '../services/floating_speed.dart';
 import '../services/native_bridge.dart';
 import '../services/settings.dart';
+import '../services/volume.dart';
+import '../widgets/volume_popup.dart';
 import '../services/voice.dart';
 import '../services/setup_status.dart';
 import '../widgets/youtube_card.dart';
@@ -47,6 +49,8 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  final _twoFingers = TwoFingers();
+
   Timer? _idle;
   DateTime _lastTouch = DateTime.now();
 
@@ -152,158 +156,183 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               const SizedBox(height: 10),
                             ],
                             Expanded(
-                              child: GestureDetector(
+                              // Two fingers: volume and next / previous.
+                              child: Listener(
                                 behavior: HitTestBehavior.translucent,
-                                onVerticalDragEnd: (d) {
-                                  final v = d.primaryVelocity ?? 0;
-                                  if (v.abs() < 500) return;
-                                  runGesture(
-                                    context,
-                                    v < 0 ? Swipe.up : Swipe.down,
-                                  );
-                                },
-                                onHorizontalDragEnd: (d) {
-                                  final v = d.primaryVelocity ?? 0;
-                                  if (v.abs() < 500) return;
-                                  runGesture(
-                                    context,
-                                    v < 0 ? Swipe.left : Swipe.right,
-                                  );
-                                },
-                                child: Stack(
-                                  children: [
-                                    Positioned.fill(
-                                      child: AnimatedSwitcher(
-                                        duration: const Duration(
-                                          milliseconds: 400,
+                                onPointerDown: (e) =>
+                                    _twoFingers.down(e.pointer, e.position),
+                                onPointerMove: (e) => TwoFingerActions.volume(
+                                  _twoFingers.move(e.pointer, e.position),
+                                ),
+                                onPointerUp: (e) => TwoFingerActions.track(
+                                  _twoFingers.up(e.pointer),
+                                ),
+                                onPointerCancel: (e) =>
+                                    _twoFingers.up(e.pointer),
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.translucent,
+                                  onVerticalDragEnd: (d) {
+                                    final v = d.primaryVelocity ?? 0;
+                                    if (v.abs() < 500 || _twoFingers.used) {
+                                      return;
+                                    }
+                                    runGesture(
+                                      context,
+                                      v < 0 ? Swipe.up : Swipe.down,
+                                    );
+                                  },
+                                  onHorizontalDragEnd: (d) {
+                                    final v = d.primaryVelocity ?? 0;
+                                    if (v.abs() < 500 || _twoFingers.used) {
+                                      return;
+                                    }
+                                    runGesture(
+                                      context,
+                                      v < 0 ? Swipe.left : Swipe.right,
+                                    );
+                                  },
+                                  child: Stack(
+                                    children: [
+                                      Positioned.fill(
+                                        child: AnimatedSwitcher(
+                                          duration: const Duration(
+                                            milliseconds: 400,
+                                          ),
+                                          child: switch (layout) {
+                                            HomeLayout.classic => ClassicBody(
+                                              key: key,
+                                              night: night,
+                                              pill: pill,
+                                            ),
+                                            HomeLayout.halo => HaloBody(
+                                              key: key,
+                                              night: night,
+                                              pill: pill,
+                                            ),
+                                            HomeLayout.calm => CalmBody(
+                                              key: key,
+                                              night: night,
+                                            ),
+                                            HomeLayout.dashboard =>
+                                              DashboardBody(
+                                                key: key,
+                                                night: night,
+                                                pill: pill,
+                                              ),
+                                            HomeLayout.sport => SportBody(
+                                              key: key,
+                                              night: night,
+                                            ),
+                                            HomeLayout.widgets => WidgetsBody(
+                                              key: key,
+                                              night: night,
+                                            ),
+                                            HomeLayout.minimal => MinimalBody(
+                                              key: key,
+                                              night: night,
+                                              pill: pill,
+                                            ),
+                                            HomeLayout.carMap =>
+                                              CarBesideMapBody(
+                                                key: key,
+                                                night: night,
+                                              ),
+                                            HomeLayout.parked => ParkedBody(
+                                              key: key,
+                                              night: night,
+                                            ),
+                                            HomeLayout.sideRail => SideRailBody(
+                                              key: key,
+                                              night: night,
+                                            ),
+                                            HomeLayout.ribbon => RibbonBody(
+                                              key: key,
+                                              night: night,
+                                            ),
+                                            HomeLayout.appsHome => AppsHomeBody(
+                                              key: key,
+                                              night: night,
+                                            ),
+                                            HomeLayout.mapFirst => MapFirstBody(
+                                              key: key,
+                                              night: night,
+                                            ),
+                                            HomeLayout.showroom => ShowroomBody(
+                                              key: key,
+                                              night: night,
+                                            ),
+                                            HomeLayout.twinDials =>
+                                              TwinDialsBody(
+                                                key: key,
+                                                night: night,
+                                              ),
+                                            HomeLayout.glassTrio =>
+                                              GlassTrioBody(
+                                                key: key,
+                                                night: night,
+                                              ),
+                                            HomeLayout.youtube => YoutubeBody(
+                                              key: key,
+                                              night: night,
+                                            ),
+                                            HomeLayout.cockpit => CockpitBody(
+                                              key: key,
+                                              night: night,
+                                              pill: pill,
+                                            ),
+                                            HomeLayout.neon => NeonBody(
+                                              key: key,
+                                              night: night,
+                                              pill: pill,
+                                            ),
+                                            HomeLayout.skyline => SkylineBody(
+                                              key: key,
+                                              night: night,
+                                              pill: pill,
+                                            ),
+                                            HomeLayout.sideDock => SideDockBody(
+                                              key: key,
+                                              night: night,
+                                              pill: pill,
+                                            ),
+                                          },
                                         ),
-                                        child: switch (layout) {
-                                          HomeLayout.classic => ClassicBody(
-                                            key: key,
-                                            night: night,
-                                            pill: pill,
-                                          ),
-                                          HomeLayout.halo => HaloBody(
-                                            key: key,
-                                            night: night,
-                                            pill: pill,
-                                          ),
-                                          HomeLayout.calm => CalmBody(
-                                            key: key,
-                                            night: night,
-                                          ),
-                                          HomeLayout.dashboard => DashboardBody(
-                                            key: key,
-                                            night: night,
-                                            pill: pill,
-                                          ),
-                                          HomeLayout.sport => SportBody(
-                                            key: key,
-                                            night: night,
-                                          ),
-                                          HomeLayout.widgets => WidgetsBody(
-                                            key: key,
-                                            night: night,
-                                          ),
-                                          HomeLayout.minimal => MinimalBody(
-                                            key: key,
-                                            night: night,
-                                            pill: pill,
-                                          ),
-                                          HomeLayout.carMap => CarBesideMapBody(
-                                            key: key,
-                                            night: night,
-                                          ),
-                                          HomeLayout.parked => ParkedBody(
-                                            key: key,
-                                            night: night,
-                                          ),
-                                          HomeLayout.sideRail => SideRailBody(
-                                            key: key,
-                                            night: night,
-                                          ),
-                                          HomeLayout.ribbon => RibbonBody(
-                                            key: key,
-                                            night: night,
-                                          ),
-                                          HomeLayout.appsHome => AppsHomeBody(
-                                            key: key,
-                                            night: night,
-                                          ),
-                                          HomeLayout.mapFirst => MapFirstBody(
-                                            key: key,
-                                            night: night,
-                                          ),
-                                          HomeLayout.showroom => ShowroomBody(
-                                            key: key,
-                                            night: night,
-                                          ),
-                                          HomeLayout.twinDials => TwinDialsBody(
-                                            key: key,
-                                            night: night,
-                                          ),
-                                          HomeLayout.glassTrio => GlassTrioBody(
-                                            key: key,
-                                            night: night,
-                                          ),
-                                          HomeLayout.youtube => YoutubeBody(
-                                            key: key,
-                                            night: night,
-                                          ),
-                                          HomeLayout.cockpit => CockpitBody(
-                                            key: key,
-                                            night: night,
-                                            pill: pill,
-                                          ),
-                                          HomeLayout.neon => NeonBody(
-                                            key: key,
-                                            night: night,
-                                            pill: pill,
-                                          ),
-                                          HomeLayout.skyline => SkylineBody(
-                                            key: key,
-                                            night: night,
-                                            pill: pill,
-                                          ),
-                                          HomeLayout.sideDock => SideDockBody(
-                                            key: key,
-                                            night: night,
-                                            pill: pill,
-                                          ),
-                                        },
                                       ),
-                                    ),
-                                    Positioned(
-                                      right: layout.fullScreen ? 18 : 0,
-                                      bottom: layout.fullScreen ? 100 : 0,
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.end,
-                                        children: [
-                                          const _UpdatePill(),
-                                          if (!layout.fullScreen)
-                                            const _SetupPill(),
-                                        ],
+                                      Positioned(
+                                        right: layout.fullScreen ? 18 : 0,
+                                        bottom: layout.fullScreen ? 100 : 0,
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.end,
+                                          children: [
+                                            const _UpdatePill(),
+                                            if (!layout.fullScreen)
+                                              const _SetupPill(),
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                    Positioned(
-                                      top: layout.fullScreen ? 56 : 0,
-                                      left: 0,
-                                      right: 0,
-                                      child: const Column(
-                                        children: [CarAlert(), NoticeBanner()],
+                                      Positioned(
+                                        top: layout.fullScreen ? 56 : 0,
+                                        left: 0,
+                                        right: 0,
+                                        child: const Column(
+                                          children: [
+                                            CarAlert(),
+                                            NoticeBanner(),
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                    Positioned(
-                                      // Beside the dock that stands there.
-                                      left: layout == HomeLayout.sideDock
-                                          ? MediaQuery.sizeOf(context).width *
-                                                0.125
-                                          : 0,
-                                      bottom: layout.fullScreen ? 100 : 0,
-                                      child: const MessagePopup(),
-                                    ),
-                                  ],
+                                      Positioned(
+                                        // Beside the dock that stands there.
+                                        left: layout == HomeLayout.sideDock
+                                            ? MediaQuery.sizeOf(context).width *
+                                                  0.125
+                                            : 0,
+                                        bottom: layout.fullScreen ? 100 : 0,
+                                        child: const MessagePopup(),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -617,6 +646,21 @@ class _TopBarState extends State<_TopBar> {
                     }
                   },
                 ),
+                if (s.volumeButton) ...[
+                  const SizedBox(width: 10),
+                  IconButton.outlined(
+                    tooltip: 'Volume · hold to mute',
+                    style: IconButton.styleFrom(
+                      fixedSize: const Size(56, 56),
+                      side: BorderSide(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
+                    ),
+                    icon: const VolumeRing(size: 30),
+                    onPressed: VolumeControl.show,
+                    onLongPress: VolumeControl.toggleMute,
+                  ),
+                ],
                 const SizedBox(width: 10),
                 _RoundButton(
                   icon: Icons.vertical_split_outlined,
@@ -693,7 +737,7 @@ class _RoundButton extends StatelessWidget {
 /// Runs what the user chose for a swipe on the home screen.
 Future<void> runGesture(BuildContext context, Swipe swipe) async {
   final s = AppSettings.instance;
-  final layouts = HomeLayout.available;
+  final layouts = s.layouts;
   final at = layouts.indexOf(s.layout);
   void open(Widget w) =>
       Navigator.push(context, MaterialPageRoute<void>(builder: (_) => w));

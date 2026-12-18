@@ -48,3 +48,7 @@ app.*.map.json
 /release/**/*.apk
 /test/failures/
 /test/goldens/
+
+# Voice recordings: published as download packs (tool/voice/publish_voice.sh),
+# not shipped in the app or kept in git. Remake with tool/voice/make_voice.py.
+/tool/voice/clips/

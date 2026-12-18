@@ -16,6 +16,8 @@ import '../services/native_bridge.dart';
 import '../services/nearby.dart';
 import '../services/place_names.dart';
 import '../services/settings.dart';
+import '../services/volume.dart';
+import '../widgets/volume_popup.dart';
 import '../services/units.dart';
 import '../services/voice.dart';
 import '../services/weather_service.dart';
@@ -529,7 +531,18 @@ class _TopBarState extends State<_TopBar> with WidgetsBindingObserver {
                 right: 14,
                 top: 0,
                 bottom: 2,
-                child: _buttons(context, w >= 1024 ? 40 : 34),
+                // Clear of the clock, however many buttons there are.
+                child: ListenableBuilder(
+                  listenable: AppSettings.instance,
+                  builder: (context, _) => _buttons(
+                    context,
+                    math.min(
+                      w >= 1024 ? 40.0 : 34.0,
+                      (w / 2 - 14 - (widget.clock ? 85 : 0)) /
+                          (AppSettings.instance.volumeButton ? 12.4 : 11.4),
+                    ),
+                  ),
+                ),
               ),
             ],
           );
@@ -570,6 +583,14 @@ class _TopBarState extends State<_TopBar> with WidgetsBindingObserver {
         icon: Icons.radio_outlined,
         onTap: () => DockButton.open(context, slotById('radio')),
       ),
+      if (AppSettings.instance.volumeButton)
+        _TopIcon(
+          width: width,
+          tooltip: 'Volume · hold to mute',
+          onTap: VolumeControl.show,
+          onLongPress: VolumeControl.toggleMute,
+          child: const VolumeRing(size: 25),
+        ),
       Container(width: 1, height: 22, color: _Look.of(context).line),
       _TopIcon(
         width: width,
@@ -708,6 +729,7 @@ class _TopIcon extends StatelessWidget {
   const _TopIcon({
     required this.tooltip,
     required this.onTap,
+    this.onLongPress,
     this.icon,
     this.child,
     this.on = true,
@@ -717,6 +739,7 @@ class _TopIcon extends StatelessWidget {
   final double width;
   final String tooltip;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final IconData? icon;
   final Widget? child;
   final bool on;
@@ -727,6 +750,7 @@ class _TopIcon extends StatelessWidget {
     child: InkResponse(
       radius: 22,
       onTap: onTap,
+      onLongPress: onLongPress,
       child: SizedBox(
         width: width,
         height: 46,

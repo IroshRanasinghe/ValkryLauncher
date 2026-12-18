@@ -105,6 +105,18 @@ class RadioService {
 
   static Station? _lastPlayed;
 
+  /// The station played last (also before the launcher was restarted), or
+  /// the first favourite.
+  static Station? get lastStation {
+    if (_lastPlayed != null) return _lastPlayed;
+    final saved = AppSettings.instance.radioLast;
+    if (saved != null && (saved['url'] ?? '').isNotEmpty) {
+      return Station.fromSaved(saved);
+    }
+    final favs = favourites;
+    return favs.isEmpty ? null : favs.first;
+  }
+
   /// The station logo for what's playing, so music cards show it as the
   /// cover (our player sends no artwork for internet radio).
   static String? logoFor(String title) {
@@ -128,6 +140,7 @@ class RadioService {
   /// station that isn't one of them.
   static Future<void> play(Station station) async {
     _lastPlayed = station;
+    AppSettings.instance.radioLast = station.toSaved();
     final favs = favourites;
     final i = favs.indexWhere((f) => f.url == station.url);
     if (i >= 0) {

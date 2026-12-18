@@ -74,6 +74,9 @@ flutter:
     - assets/cars/aqua_photo/grey_turn/
     - assets/cars/aqua_photo/grey_move/
     - assets/icons/
+    # Welcome voice chimes. The voices themselves are downloaded
+    # (lib/services/voice_pack.dart, tool/voice/publish_voice.sh).
+    - assets/voice/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

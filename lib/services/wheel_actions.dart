@@ -11,6 +11,7 @@ import 'native_bridge.dart';
 import 'reverse_watch.dart';
 import 'settings.dart';
 import 'voice.dart';
+import 'volume.dart';
 import 'wheel_buttons.dart';
 
 /// Closes whatever is open over the dashboard. The reverse camera stays while
@@ -138,22 +139,9 @@ class WheelActions {
   static Future<String?> _media(String command) async =>
       await NativeBridge.mediaCommand(command) ? null : 'Nothing is playing';
 
-  static int? _volumeBeforeMute;
+  static Future<void> _volume(int change) => VolumeControl.change(change);
 
-  static Future<void> _volume(int change) async {
-    final (v, max) = await Extra.volume();
-    await Extra.setVolume((v + change).clamp(0, max));
-  }
-
-  static Future<void> _mute() async {
-    final (v, max) = await Extra.volume();
-    if (v > 0) {
-      _volumeBeforeMute = v;
-      await Extra.setVolume(0);
-    } else {
-      await Extra.setVolume((_volumeBeforeMute ?? max ~/ 3).clamp(0, max));
-    }
-  }
+  static Future<void> _mute() => VolumeControl.toggleMute();
 
   static Future<String?> _call(
     int Function(PhoneCall) index,

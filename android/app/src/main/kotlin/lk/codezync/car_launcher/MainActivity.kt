@@ -187,6 +187,8 @@ class MainActivity : FlutterActivity() {
         MoreChannel(this, messenger, extra!!)
         UpdateChannel(this, messenger, extra!!)
         sense = SenseChannel(this, messenger, extra!!)
+        WelcomeVoice(this, messenger)
+        VolumeChannel(this, messenger)
         WheelKeys.attach(this, messenger)
         EventChannel(messenger, "car_launcher/visualizer").setStreamHandler(SoundBars(this))
 
@@ -416,8 +418,11 @@ class MainActivity : FlutterActivity() {
     }
 
     // Steering wheel buttons while the accessibility service is off.
+    // Then the volume keys: the launcher's own pop-up instead of Android's.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        (!WheelKeyService.connected && WheelKeys.handle(event)) || super.dispatchKeyEvent(event)
+        (!WheelKeyService.connected && WheelKeys.handle(event)) ||
+            VolumeChannel.instance?.handle(event) == true ||
+            super.dispatchKeyEvent(event)
 
     // Home pressed: show the dashboard, not whichever screen was open.
     override fun onNewIntent(intent: Intent) {

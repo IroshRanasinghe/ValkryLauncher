@@ -10,8 +10,12 @@ import '../widgets/car_view.dart';
 import 'headlights.dart' show LightSignal;
 import 'map_style.dart';
 import 'native_bridge.dart';
+import 'remote_catalog.dart' show offeredLayoutsKey;
+import 'remote_config.dart' show RemoteConfig, RemoteValue;
 import 'route_store.dart';
+import 'settings_store.dart';
 import 'tpms.dart' show PressureUnit, TpmsSource;
+import 'welcome_voice.dart';
 import 'wheel_buttons.dart';
 
 /// followCar: dark whenever the head unit is in night mode (most units switch
@@ -337,7 +341,9 @@ const dockSlots = <DockSlot>[
 ];
 
 class AppSettings extends ChangeNotifier {
-  AppSettings._(this._prefs);
+  AppSettings._(SharedPreferences prefs) : _prefs = SettingsStore(prefs) {
+    _prefs.onLockedWrite = RemoteConfig.tellLocked;
+  }
 
   static late AppSettings instance;
 
@@ -369,7 +375,78 @@ class AppSettings extends ChangeNotifier {
     await p.remove('carModel');
   }
 
-  final SharedPreferences _prefs;
+  final SettingsStore _prefs;
+
+  // ---- Admin website (see remote_config.dart) ----
+
+  static const _remoteCacheKey = '_remoteCache', _remoteSentKey = '_remoteSent';
+
+  /// The settings last received from the website. Saved quietly.
+  String get remoteCache => _prefs.getString(_remoteCacheKey) ?? '';
+  set remoteCache(String v) => _prefs.setString(_remoteCacheKey, v);
+
+  /// Set by the administrator: the driver can't change it.
+  bool isLocked(String key) => _prefs.isLocked(key);
+
+  List<String>? _offered;
+
+  /// The layouts the driver can choose: all, unless the administrator offers
+  /// fewer. The one in use is always among them.
+  List<HomeLayout> get layouts {
+    final offered = _offered;
+    if (offered == null) return HomeLayout.available;
+    final saved = _prefs.getString('layout');
+    return [
+      for (final l in HomeLayout.available)
+        if (offered.contains(l.name) || (isLocked('layout') && l.name == saved))
+          l,
+    ];
+  }
+
+  /// Takes over what the website says. Locked values lie over the driver's
+  /// own. The others are saved as if the driver had chosen them, once for
+  /// each time the administrator sends them.
+  Future<void> applyRemote(Map<String, RemoteValue> values) async {
+    final wasFullScreen = fullScreen;
+    final offered = values[offeredLayoutsKey]?.value;
+    _offered = offered is List<String> ? offered : null;
+
+    Map<String, Object?> before;
+    try {
+      before = (jsonDecode(_prefs.getString(_remoteSentKey) ?? '{}') as Map)
+          .cast<String, Object?>();
+    } catch (_) {
+      before = {};
+    }
+    final locked = <String, Object>{};
+    final sent = <String, Object?>{};
+    final saves = <Future<bool>>[];
+    for (final MapEntry(key: k, value: r) in values.entries) {
+      if (k == offeredLayoutsKey) continue;
+      if (r.locked) {
+        locked[k] = r.value;
+        continue;
+      }
+      final mark = '${r.sentAt}:${r.value}';
+      sent[k] = mark;
+      if (before[k] != mark) saves.add(_save(k, r.value));
+    }
+    _prefs.lock(locked);
+    saves.add(_prefs.own.setString(_remoteSentKey, jsonEncode(sent)));
+    if (fullScreen != wasFullScreen) applyFullScreen();
+    notifyListeners();
+    await Future.wait(saves);
+  }
+
+  /// Saves one of the driver's own values, whatever lies over it.
+  Future<bool> _save(String k, Object? v) => switch (v) {
+    bool b => _prefs.own.setBool(k, b),
+    int i => _prefs.own.setInt(k, i),
+    double d => _prefs.own.setDouble(k, d),
+    String s => _prefs.own.setString(k, s),
+    List l => _prefs.own.setStringList(k, [for (final x in l) '$x']),
+    _ => Future.value(false),
+  };
 
   ThemeChoice get theme =>
       ThemeChoice.values[_prefs.getInt('theme') ?? ThemeChoice.auto.index];
@@ -387,13 +464,18 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Classic when the saved layout is unknown or hidden.
-  HomeLayout get layout =>
-      (HomeLayout.allowHidden ? HomeLayout.values : HomeLayout.available)
-          .firstWhere(
-            (l) => l.name == _prefs.getString('layout'),
-            orElse: () => HomeLayout.classic,
-          );
+  /// Classic when the saved layout is unknown or hidden, or the first one
+  /// offered when Classic isn't.
+  HomeLayout get layout {
+    final choices = HomeLayout.allowHidden ? HomeLayout.values : layouts;
+    return choices.firstWhere(
+      (l) => l.name == _prefs.getString('layout'),
+      orElse: () => choices.contains(HomeLayout.classic)
+          ? HomeLayout.classic
+          : choices.first,
+    );
+  }
+
   set layout(HomeLayout v) {
     _prefs.setString('layout', v.name);
     notifyListeners();
@@ -493,6 +575,42 @@ class AppSettings extends ChangeNotifier {
   );
   set startAction(StartAction v) {
     _prefs.setString('startAction', v.name);
+    notifyListeners();
+  }
+
+  // Each car-start step has its own switch. Until the driver sets one, it
+  // follows the single choice older versions had ([startAction]).
+
+  /// Carry on with the music when the car starts. Off when the radio is on.
+  bool get startMusic =>
+      _prefs.getBool('startMusic') ?? startAction == StartAction.music;
+  set startMusic(bool v) {
+    _prefs.setBool('startMusic', v);
+    if (v) _prefs.setBool('startRadio', false);
+    notifyListeners();
+  }
+
+  /// Play the radio when the car starts. Off when the music is on.
+  bool get startRadio =>
+      _prefs.getBool('startRadio') ?? startAction == StartAction.radio;
+  set startRadio(bool v) {
+    _prefs.setBool('startRadio', v);
+    if (v) _prefs.setBool('startMusic', false);
+    notifyListeners();
+  }
+
+  /// Open the navigation app when the car starts.
+  bool get startNav =>
+      _prefs.getBool('startNav') ?? startAction == StartAction.nav;
+  set startNav(bool v) {
+    _prefs.setBool('startNav', v);
+    notifyListeners();
+  }
+
+  /// Come back to the launcher once every step has run.
+  bool get startEndHome => _prefs.getBool('startEndHome') ?? false;
+  set startEndHome(bool v) {
+    _prefs.setBool('startEndHome', v);
     notifyListeners();
   }
 
@@ -809,7 +927,7 @@ class AppSettings extends ChangeNotifier {
       '_version': 1,
       if (routes.isNotEmpty) '_routes': routes,
     };
-    for (final k in _prefs.getKeys()) {
+    for (final k in _prefs.own.getKeys()) {
       // Device-only.
       if (const {
         'wallpaperPath',
@@ -820,11 +938,13 @@ class AppSettings extends ChangeNotifier {
         'lightSignal',
         'setupNoLightSignal',
         'setupSkipped',
+        _remoteCacheKey,
+        _remoteSentKey,
         ...Licence.prefKeys,
       }.contains(k)) {
         continue;
       }
-      out[k] = _prefs.get(k);
+      out[k] = _prefs.own.get(k);
     }
     return const JsonEncoder.withIndent('  ').convert(out);
   }
@@ -842,18 +962,7 @@ class AppSettings extends ChangeNotifier {
     for (final e in data.entries) {
       final k = e.key as String, v = e.value;
       if (k.startsWith('_')) continue;
-      switch (v) {
-        case bool b:
-          await _prefs.setBool(k, b);
-        case int i:
-          await _prefs.setInt(k, i);
-        case double d:
-          await _prefs.setDouble(k, d);
-        case String s:
-          await _prefs.setString(k, s);
-        case List l:
-          await _prefs.setStringList(k, [for (final x in l) '$x']);
-      }
+      await _save(k, v);
     }
     notifyListeners();
     return true;
@@ -967,6 +1076,22 @@ class AppSettings extends ChangeNotifier {
     _prefs.setString('radioFavourites', jsonEncode(v));
     notifyListeners();
   }
+
+  /// The internet radio station played last, for "Play the radio" when the
+  /// car starts. Saved quietly.
+  Map<String, String>? get radioLast {
+    final raw = _prefs.getString('radioLast');
+    if (raw == null) return null;
+    try {
+      return Map<String, String>.from(jsonDecode(raw) as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  set radioLast(Map<String, String>? v) => v == null
+      ? _prefs.remove('radioLast')
+      : _prefs.setString('radioLast', jsonEncode(v));
 
   /// Steering wheel buttons the driver gave an action. Damaged data counts as
   /// none, so it can never stop the launcher from starting.
@@ -1537,6 +1662,155 @@ class AppSettings extends ChangeNotifier {
   int get splashSeconds => _prefs.getInt('splashSeconds') ?? 4;
   set splashSeconds(int v) {
     _prefs.setInt('splashSeconds', v);
+    notifyListeners();
+  }
+
+  // ---- Volume extras -------------------------------------------------------
+
+  /// A volume button in the top bar: its ring shows the level.
+  bool get volumeButton => _prefs.getBool('volumeButton') ?? true;
+  set volumeButton(bool v) {
+    _prefs.setBool('volumeButton', v);
+    notifyListeners();
+  }
+
+  /// Two fingers up or down anywhere on the home screen change the volume.
+  bool get twoFingerVolume => _prefs.getBool('twoFingerVolume') ?? true;
+  set twoFingerVolume(bool v) {
+    _prefs.setBool('twoFingerVolume', v);
+    notifyListeners();
+  }
+
+  /// Two fingers right or left: next or previous song or station.
+  bool get twoFingerMusic => _prefs.getBool('twoFingerMusic') ?? true;
+  set twoFingerMusic(bool v) {
+    _prefs.setBool('twoFingerMusic', v);
+    notifyListeners();
+  }
+
+  /// The volume keys show the launcher's pop-up instead of Android's.
+  bool get ownVolumePopup => _prefs.getBool('ownVolumePopup') ?? true;
+  set ownVolumePopup(bool v) {
+    _prefs.setBool('ownVolumePopup', v);
+    notifyListeners();
+  }
+
+  // ---- Welcome voice (spoken when the car starts) ---------------------------
+
+  /// Speak a recorded welcome after the welcome screen when the car starts.
+  bool get welcomeVoice => _prefs.getBool('welcomeVoice') ?? true;
+  set welcomeVoice(bool v) {
+    _prefs.setBool('welcomeVoice', v);
+    notifyListeners();
+  }
+
+  WelcomeSpeaker get welcomeSpeaker =>
+      WelcomeSpeaker.values.asNameMap()[_prefs.getString('welcomeSpeaker')] ??
+      WelcomeSpeaker.woman;
+  set welcomeSpeaker(WelcomeSpeaker v) {
+    _prefs.setString('welcomeSpeaker', v.name);
+    notifyListeners();
+  }
+
+  WelcomeChime get welcomeChime =>
+      WelcomeChime.values.asNameMap()[_prefs.getString('welcomeChime')] ??
+      WelcomeChime.twoTone;
+  set welcomeChime(WelcomeChime v) {
+    _prefs.setString('welcomeChime', v.name);
+    notifyListeners();
+  }
+
+  WelcomeGreeting get welcomeGreeting =>
+      WelcomeGreeting.values.asNameMap()[_prefs.getString('welcomeGreeting')] ??
+      WelcomeGreeting.timeOfDay;
+  set welcomeGreeting(WelcomeGreeting v) {
+    _prefs.setString('welcomeGreeting', v.name);
+    notifyListeners();
+  }
+
+  WelcomeCarLine get welcomeCarLine =>
+      WelcomeCarLine.values.asNameMap()[_prefs.getString('welcomeCarLine')] ??
+      WelcomeCarLine.welcome;
+  set welcomeCarLine(WelcomeCarLine v) {
+    _prefs.setString('welcomeCarLine', v.name);
+    notifyListeners();
+  }
+
+  /// Ids of the checks the voice asks for ([WelcomeScript.checks]).
+  Set<String> get welcomeChecks =>
+      _prefs.getStringList('welcomeChecks')?.toSet() ??
+      WelcomeScript.defaultChecks;
+  set welcomeChecks(Set<String> v) {
+    _prefs.setStringList('welcomeChecks', v.toList());
+    notifyListeners();
+  }
+
+  WelcomeEnding get welcomeEnding =>
+      WelcomeEnding.values.asNameMap()[_prefs.getString('welcomeEnding')] ??
+      WelcomeEnding.pleasant;
+  set welcomeEnding(WelcomeEnding v) {
+    _prefs.setString('welcomeEnding', v.name);
+    notifyListeners();
+  }
+
+  /// Speak expiry reminders for the car papers when the car starts.
+  bool get spokenReminders => _prefs.getBool('spokenReminders') ?? true;
+  set spokenReminders(bool v) {
+    _prefs.setBool('spokenReminders', v);
+    notifyListeners();
+  }
+
+  ReminderOften get reminderOften =>
+      ReminderOften.values.asNameMap()[_prefs.getString('reminderOften')] ??
+      ReminderOften.countdown;
+  set reminderOften(ReminderOften v) {
+    _prefs.setString('reminderOften', v.name);
+    notifyListeners();
+  }
+
+  /// Speak the reminder for [p] (when its date is set).
+  bool paperSpoken(Paper p) => _prefs.getBool('paperSpeak_${p.id}') ?? true;
+  void setPaperSpoken(Paper p, bool v) {
+    _prefs.setBool('paperSpeak_${p.id}', v);
+    notifyListeners();
+  }
+
+  /// When [p]'s reminder was last heard, and how many days were left then.
+  (DateTime, int)? paperLastSpoken(Paper p) {
+    final raw = _prefs.getString('paperSaid_${p.id}')?.split('|');
+    if (raw == null || raw.length != 2) return null;
+    final day = DateTime.tryParse(raw[0]), left = int.tryParse(raw[1]);
+    return day == null || left == null ? null : (day, left);
+  }
+
+  void setPaperLastSpoken(Paper p, DateTime day, int left) => _prefs.setString(
+    'paperSaid_${p.id}',
+    '${DateUtils.dateOnly(day).toIso8601String()}|$left',
+  );
+
+  /// The downloaded recording of a voice: its version, or null when it is
+  /// not on this player (see voice_pack.dart).
+  int? voicePackVersion(String speaker) => _prefs.getInt('voicePack_$speaker');
+  int? voicePackBytes(String speaker) =>
+      _prefs.getInt('voicePackBytes_$speaker');
+  void setVoicePack(String speaker, int? version, int? bytes) {
+    version == null
+        ? _prefs.remove('voicePack_$speaker')
+        : _prefs.setInt('voicePack_$speaker', version);
+    bytes == null
+        ? _prefs.remove('voicePackBytes_$speaker')
+        : _prefs.setInt('voicePackBytes_$speaker', bytes);
+    notifyListeners();
+  }
+
+  /// A voice was downloaded once; it isn't downloaded again unasked.
+  bool get voiceAutoDone => _prefs.getBool('voiceAutoDone') ?? false;
+  set voiceAutoDone(bool v) => _prefs.setBool('voiceAutoDone', v);
+
+  /// Percent of the music volume.
+  int get welcomeVolume => _prefs.getInt('welcomeVolume') ?? 80;
+  set welcomeVolume(int v) {
+    _prefs.setInt('welcomeVolume', v.clamp(10, 100));
     notifyListeners();
   }
 

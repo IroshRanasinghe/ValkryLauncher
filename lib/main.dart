@@ -7,6 +7,9 @@ import 'screens/licence_screen.dart';
 import 'screens/media_screen.dart';
 import 'screens/phone_screen.dart';
 import 'screens/trips_screen.dart';
+import 'services/volume.dart';
+import 'services/voice_pack.dart';
+import 'services/welcome_voice.dart';
 import 'services/app_nav.dart';
 import 'services/auto_brightness.dart';
 import 'services/floating_speed.dart';
@@ -20,6 +23,7 @@ import 'services/drive_notices.dart';
 import 'services/headlights.dart';
 import 'services/licence.dart';
 import 'services/phone_link.dart';
+import 'services/remote_config.dart';
 import 'services/drive_tracker.dart';
 import 'services/settings.dart';
 import 'services/speed_limits.dart';
@@ -31,12 +35,14 @@ import 'widgets/message_popup.dart';
 import 'widgets/call_banner.dart';
 import 'widgets/child_lock_overlay.dart';
 import 'widgets/dash_card.dart';
+import 'widgets/volume_popup.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   ProblemLog.start();
   ChildLock.instance.start();
   await AppSettings.load();
+  await RemoteConfig.instance.load();
   await Licence.instance.load();
   builtinApps['builtin:music'] = (
     'Music player',
@@ -89,8 +95,12 @@ Future<void> main() async {
   ReverseCamera.start();
   WheelBridge.start();
   Licence.instance.start();
+  RemoteConfig.instance.start();
   // Once the welcome screen is gone.
   Future<void>.delayed(const Duration(seconds: 15), LicenceScreen.remind);
+  // The welcome voice is downloaded once, the first time there's internet.
+  Future<void>.delayed(const Duration(seconds: 30), VoicePack.ensure);
+  VolumeControl.start();
 }
 
 class CarLauncherApp extends StatelessWidget {
@@ -129,17 +139,28 @@ class CarLauncherApp extends StatelessWidget {
               : HomeScreen(night: night),
           // Incoming calls show over every launcher screen, and can be
           // answered while the child lock is on.
-          builder: (context, child) => Stack(
-            children: [
-              ?child,
-              const Positioned.fill(child: ChildLockOverlay()),
-              const Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: SafeArea(child: Center(child: CallBanner())),
-              ),
-            ],
+          // A tap anywhere stops the welcome voice.
+          builder: (context, child) => Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (_) => WelcomeVoice.stop(),
+            child: Stack(
+              children: [
+                ?child,
+                const Positioned(
+                  top: 0,
+                  bottom: 0,
+                  right: 20,
+                  child: Center(child: VolumePopup()),
+                ),
+                const Positioned.fill(child: ChildLockOverlay()),
+                const Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: SafeArea(child: Center(child: CallBanner())),
+                ),
+              ],
+            ),
           ),
         );
       },

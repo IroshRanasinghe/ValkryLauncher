@@ -46,19 +46,24 @@ if [ -z "${LICENCE_CONTACT:-}" ]; then
   echo "screen says \"WhatsApp\" without a number."
 fi
 LICENCE_DEFINES=("--dart-define-from-file=$LICENCE" "--dart-define=LICENCE_CONTACT=${LICENCE_CONTACT:-}")
+if [ -z "${REMOTE_CONFIG_URL:-}" ]; then
+  echo "Note: REMOTE_CONFIG_URL in tool/release.conf is empty, so the admin"
+  echo "website can't reach this build."
+fi
+REMOTE_DEFINE="--dart-define=REMOTE_CONFIG_URL=${REMOTE_CONFIG_URL:-}"
 
 VERSION_LINE=$(grep -E '^version:' pubspec.yaml | head -1)
 NAME=$(echo "$VERSION_LINE" | sed -E 's/version: *([^+]+)\+([0-9]+).*/\1/')
 BUILD=$(echo "$VERSION_LINE" | sed -E 's/version: *([^+]+)\+([0-9]+).*/\2/')
 echo "Building Car Launcher $NAME (build $BUILD)"
 
-"$FLUTTER" build apk --release --split-per-abi --obfuscate --split-debug-info=build/debug-info "$DEFINE" "${LICENCE_DEFINES[@]}"
+"$FLUTTER" build apk --release --split-per-abi --obfuscate --split-debug-info=build/debug-info "$DEFINE" "$REMOTE_DEFINE" "${LICENCE_DEFINES[@]}"
 OUT="build/app/outputs/flutter-apk"
 DEST="release/$NAME"
 mkdir -p "$DEST"
 cp "$OUT/app-arm64-v8a-release.apk"   "$DEST/car_launcher-$NAME-arm64.apk"
 cp "$OUT/app-armeabi-v7a-release.apk" "$DEST/car_launcher-$NAME-arm32.apk"
-"$FLUTTER" build apk --release --obfuscate --split-debug-info=build/debug-info "$DEFINE" "${LICENCE_DEFINES[@]}"
+"$FLUTTER" build apk --release --obfuscate --split-debug-info=build/debug-info "$DEFINE" "$REMOTE_DEFINE" "${LICENCE_DEFINES[@]}"
 cp "$OUT/app-release.apk" "$DEST/car_launcher-$NAME-universal.apk"
 
 NOTES="$NOTES" NAME="$NAME" BUILD="$BUILD" python3 - "$DEST/update.json" <<'PY'

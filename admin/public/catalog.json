@@ -1,0 +1,1217 @@
+{
+ "layouts": {
+  "classic": "Classic",
+  "halo": "Halo",
+  "dashboard": "Dashboard",
+  "minimal": "Minimal",
+  "cockpit": "Cockpit",
+  "neon": "Neon",
+  "skyline": "Skyline",
+  "sideDock": "Side dock"
+ },
+ "accents": {
+  "orange": "#ff7a1a",
+  "blue": "#2f7bff",
+  "cyan": "#00bcd4",
+  "green": "#2ecc71",
+  "red": "#e53935",
+  "purple": "#9c5cff",
+  "pink": "#ff4f9a",
+  "gold": "#ffb300"
+ },
+ "groups": [
+  {
+   "title": "Look",
+   "settings": [
+    {
+     "key": "layout",
+     "label": "Home layout",
+     "options": [
+      [
+       "classic",
+       "Classic"
+      ],
+      [
+       "halo",
+       "Halo"
+      ],
+      [
+       "dashboard",
+       "Dashboard"
+      ],
+      [
+       "minimal",
+       "Minimal"
+      ],
+      [
+       "cockpit",
+       "Cockpit"
+      ],
+      [
+       "neon",
+       "Neon"
+      ],
+      [
+       "skyline",
+       "Skyline"
+      ],
+      [
+       "sideDock",
+       "Side dock"
+      ]
+     ]
+    },
+    {
+     "key": "theme",
+     "label": "Theme",
+     "help": "Auto goes dark after sunset. Follow car uses the headlights or the head unit's night mode.",
+     "options": [
+      [
+       0,
+       "Auto"
+      ],
+      [
+       3,
+       "Follow car"
+      ],
+      [
+       1,
+       "Day"
+      ],
+      [
+       2,
+       "Night"
+      ]
+     ]
+    },
+    {
+     "key": "accent",
+     "label": "Accent colour",
+     "options": [
+      [
+       "orange",
+       "Orange"
+      ],
+      [
+       "car",
+       "Match my car"
+      ],
+      [
+       "blue",
+       "Blue"
+      ],
+      [
+       "cyan",
+       "Cyan"
+      ],
+      [
+       "green",
+       "Green"
+      ],
+      [
+       "red",
+       "Red"
+      ],
+      [
+       "purple",
+       "Purple"
+      ],
+      [
+       "pink",
+       "Pink"
+      ],
+      [
+       "gold",
+       "Gold"
+      ]
+     ]
+    },
+    {
+     "key": "mapStyle",
+     "label": "Map style",
+     "help": "Colours of the trip map.",
+     "options": [
+      [
+       "auto",
+       "Auto"
+      ],
+      [
+       "classic",
+       "Classic"
+      ],
+      [
+       "silver",
+       "Silver"
+      ],
+      [
+       "cream",
+       "Cream"
+      ],
+      [
+       "mint",
+       "Mint"
+      ],
+      [
+       "carbon",
+       "Carbon"
+      ],
+      [
+       "midnight",
+       "Midnight blue"
+      ],
+      [
+       "neon",
+       "Neon purple"
+      ],
+      [
+       "forest",
+       "Forest night"
+      ]
+     ]
+    },
+    {
+     "key": "flatCards",
+     "label": "Panels",
+     "options": [
+      [
+       true,
+       "Flat"
+      ],
+      [
+       false,
+       "Glass"
+      ]
+     ]
+    },
+    {
+     "key": "homeCarData",
+     "label": "Car data on the home screen",
+     "help": "Coolant, battery and fuel economy over the car.",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "speedColors",
+     "label": "Speed colours",
+     "help": "Halo's speed dial changes colour as the car speeds up.",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "fullScreen",
+     "label": "Full screen",
+     "help": "Hides Android's status and navigation bars.",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "screensaverMinutes",
+     "label": "Screensaver",
+     "help": "A dim clock after this long without a touch while parked.",
+     "options": [
+      [
+       0,
+       "Off"
+      ],
+      [
+       1,
+       "1 min"
+      ],
+      [
+       3,
+       "3 min"
+      ],
+      [
+       5,
+       "5 min"
+      ],
+      [
+       10,
+       "10 min"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Car on screen",
+   "settings": [
+    {
+     "key": "turningWheels",
+     "label": "Turning wheels",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "bodyMovement",
+     "label": "Body movement",
+     "help": "The car dips when braking and squats when pulling away.",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "suspension",
+     "label": "Suspension",
+     "options": [
+      [
+       "subtle",
+       "Subtle"
+      ],
+      [
+       "natural",
+       "Natural"
+      ],
+      [
+       "sporty",
+       "Sporty"
+      ]
+     ]
+    },
+    {
+     "key": "nightRoad",
+     "label": "Road in the headlights",
+     "help": "At night the road slides past while driving.",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Welcome and car start",
+   "settings": [
+    {
+     "key": "startSplash",
+     "label": "Welcome screen",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "splashStyle",
+     "label": "Welcome style",
+     "options": [
+      [
+       "headlights",
+       "Headlights"
+      ],
+      [
+       "ignition",
+       "Ignition"
+      ],
+      [
+       "showroom",
+       "Showroom"
+      ]
+     ]
+    },
+    {
+     "key": "splashSeconds",
+     "label": "Show welcome for",
+     "options": [
+      [
+       3,
+       "3 seconds"
+      ],
+      [
+       4,
+       "4 seconds"
+      ],
+      [
+       6,
+       "6 seconds"
+      ],
+      [
+       8,
+       "8 seconds"
+      ]
+     ]
+    },
+    {
+     "key": "startMusic",
+     "label": "Car start: resume the music",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "startRadio",
+     "label": "Car start: play the radio",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "startNav",
+     "label": "Car start: open navigation",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "startEndHome",
+     "label": "Car start: open Car Launcher last",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Volume",
+   "settings": [
+    {
+     "key": "volumeButton",
+     "label": "Volume button in the top bar",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "twoFingerVolume",
+     "label": "Two fingers up or down for volume",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "twoFingerMusic",
+     "label": "Two fingers right or left for next or previous",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "ownVolumePopup",
+     "label": "Our volume pop-up",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Swipe gestures",
+   "settings": [
+    {
+     "key": "swipe_up",
+     "label": "Swipe up",
+     "options": [
+      [
+       "none",
+       "Nothing"
+      ],
+      [
+       "apps",
+       "All apps"
+      ],
+      [
+       "settings",
+       "Settings"
+      ],
+      [
+       "media",
+       "Music player"
+      ],
+      [
+       "nav",
+       "Navigation"
+      ],
+      [
+       "split",
+       "Split screen"
+      ],
+      [
+       "quick",
+       "Quick settings"
+      ],
+      [
+       "voice",
+       "Voice command"
+      ],
+      [
+       "phone",
+       "Phone"
+      ],
+      [
+       "camera",
+       "Reverse camera"
+      ],
+      [
+       "childLock",
+       "Child lock"
+      ],
+      [
+       "nextLayout",
+       "Next layout"
+      ],
+      [
+       "prevLayout",
+       "Previous layout"
+      ]
+     ]
+    },
+    {
+     "key": "swipe_down",
+     "label": "Swipe down",
+     "options": [
+      [
+       "none",
+       "Nothing"
+      ],
+      [
+       "apps",
+       "All apps"
+      ],
+      [
+       "settings",
+       "Settings"
+      ],
+      [
+       "media",
+       "Music player"
+      ],
+      [
+       "nav",
+       "Navigation"
+      ],
+      [
+       "split",
+       "Split screen"
+      ],
+      [
+       "quick",
+       "Quick settings"
+      ],
+      [
+       "voice",
+       "Voice command"
+      ],
+      [
+       "phone",
+       "Phone"
+      ],
+      [
+       "camera",
+       "Reverse camera"
+      ],
+      [
+       "childLock",
+       "Child lock"
+      ],
+      [
+       "nextLayout",
+       "Next layout"
+      ],
+      [
+       "prevLayout",
+       "Previous layout"
+      ]
+     ]
+    },
+    {
+     "key": "swipe_left",
+     "label": "Swipe left",
+     "options": [
+      [
+       "none",
+       "Nothing"
+      ],
+      [
+       "apps",
+       "All apps"
+      ],
+      [
+       "settings",
+       "Settings"
+      ],
+      [
+       "media",
+       "Music player"
+      ],
+      [
+       "nav",
+       "Navigation"
+      ],
+      [
+       "split",
+       "Split screen"
+      ],
+      [
+       "quick",
+       "Quick settings"
+      ],
+      [
+       "voice",
+       "Voice command"
+      ],
+      [
+       "phone",
+       "Phone"
+      ],
+      [
+       "camera",
+       "Reverse camera"
+      ],
+      [
+       "childLock",
+       "Child lock"
+      ],
+      [
+       "nextLayout",
+       "Next layout"
+      ],
+      [
+       "prevLayout",
+       "Previous layout"
+      ]
+     ]
+    },
+    {
+     "key": "swipe_right",
+     "label": "Swipe right",
+     "options": [
+      [
+       "none",
+       "Nothing"
+      ],
+      [
+       "apps",
+       "All apps"
+      ],
+      [
+       "settings",
+       "Settings"
+      ],
+      [
+       "media",
+       "Music player"
+      ],
+      [
+       "nav",
+       "Navigation"
+      ],
+      [
+       "split",
+       "Split screen"
+      ],
+      [
+       "quick",
+       "Quick settings"
+      ],
+      [
+       "voice",
+       "Voice command"
+      ],
+      [
+       "phone",
+       "Phone"
+      ],
+      [
+       "camera",
+       "Reverse camera"
+      ],
+      [
+       "childLock",
+       "Child lock"
+      ],
+      [
+       "nextLayout",
+       "Next layout"
+      ],
+      [
+       "prevLayout",
+       "Previous layout"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Driving",
+   "settings": [
+    {
+     "key": "miles",
+     "label": "Units",
+     "options": [
+      [
+       false,
+       "km/h and km"
+      ],
+      [
+       true,
+       "mph and miles"
+      ]
+     ]
+    },
+    {
+     "key": "roadLimits",
+     "label": "Road speed limits",
+     "help": "The road's limit beside the speed, from OpenStreetMap.",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "limitMargin",
+     "label": "Warn when over by",
+     "options": [
+      [
+       0,
+       "Right at the limit"
+      ],
+      [
+       3,
+       "3 km/h"
+      ],
+      [
+       5,
+       "5 km/h"
+      ],
+      [
+       10,
+       "10 km/h"
+      ],
+      [
+       15,
+       "15 km/h"
+      ]
+     ]
+    },
+    {
+     "key": "speedLimit",
+     "label": "Speed alert",
+     "help": "Used where the road's own limit isn't known.",
+     "options": [
+      [
+       0,
+       "Off"
+      ],
+      [
+       50,
+       "50 km/h"
+      ],
+      [
+       60,
+       "60 km/h"
+      ],
+      [
+       70,
+       "70 km/h"
+      ],
+      [
+       80,
+       "80 km/h"
+      ],
+      [
+       90,
+       "90 km/h"
+      ],
+      [
+       100,
+       "100 km/h"
+      ],
+      [
+       110,
+       "110 km/h"
+      ],
+      [
+       120,
+       "120 km/h"
+      ]
+     ]
+    },
+    {
+     "key": "resetTripOnStart",
+     "label": "Reset trip on car start",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "breakHours",
+     "label": "Break reminder",
+     "options": [
+      [
+       0.0,
+       "Off"
+      ],
+      [
+       1.0,
+       "1 hour"
+      ],
+      [
+       1.5,
+       "1½ hours"
+      ],
+      [
+       2.0,
+       "2 hours"
+      ],
+      [
+       3.0,
+       "3 hours"
+      ]
+     ]
+    },
+    {
+     "key": "lightsReminder",
+     "label": "Headlights reminder",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "driveScoreTips",
+     "label": "Drive score and tips",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "lowFuelKm",
+     "label": "Low fuel warning",
+     "options": [
+      [
+       0,
+       "Off"
+      ],
+      [
+       30,
+       "30 km"
+      ],
+      [
+       50,
+       "50 km"
+      ],
+      [
+       80,
+       "80 km"
+      ],
+      [
+       100,
+       "100 km"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Messages and sound",
+   "settings": [
+    {
+     "key": "messagePopups",
+     "label": "Message pop-ups",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "messageRead",
+     "label": "Read messages aloud",
+     "options": [
+      [
+       0,
+       "Off"
+      ],
+      [
+       1,
+       "Who it's from"
+      ],
+      [
+       2,
+       "Whole message"
+      ]
+     ]
+    },
+    {
+     "key": "speedVolume",
+     "label": "Volume goes up with speed",
+     "options": [
+      [
+       0,
+       "Off"
+      ],
+      [
+       1,
+       "Gentle"
+      ],
+      [
+       2,
+       "Normal"
+      ],
+      [
+       3,
+       "Strong"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Screen",
+   "settings": [
+    {
+     "key": "autoBrightness",
+     "label": "Automatic brightness",
+     "help": "Works only where the driver has given Android's permission.",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "dayBrightness",
+     "label": "Day brightness",
+     "options": [
+      [
+       60,
+       "60%"
+      ],
+      [
+       80,
+       "80%"
+      ],
+      [
+       100,
+       "100%"
+      ]
+     ]
+    },
+    {
+     "key": "nightBrightness",
+     "label": "Night brightness",
+     "options": [
+      [
+       10,
+       "10%"
+      ],
+      [
+       20,
+       "20%"
+      ],
+      [
+       35,
+       "35%"
+      ],
+      [
+       50,
+       "50%"
+      ]
+     ]
+    },
+    {
+     "key": "floatingSpeed",
+     "label": "Speed bubble over other apps",
+     "help": "Works only where the driver has given Android's permission.",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "floatingSize",
+     "label": "Bubble size",
+     "options": [
+      [
+       72,
+       "Small"
+      ],
+      [
+       96,
+       "Medium"
+      ],
+      [
+       128,
+       "Large"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Reverse camera",
+   "settings": [
+    {
+     "key": "autoCamera",
+     "label": "Open when reversing",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "cameraHoldSec",
+     "label": "Keep showing after reversing",
+     "options": [
+      [
+       0,
+       "Close at once"
+      ],
+      [
+       3,
+       "3 seconds"
+      ],
+      [
+       5,
+       "5 seconds"
+      ],
+      [
+       10,
+       "10 seconds"
+      ]
+     ]
+    },
+    {
+     "key": "guideLines",
+     "label": "Guide lines",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "bendingLines",
+     "label": "Bending guide lines",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "reverseBeeps",
+     "label": "Reversing beeps",
+     "switch": true,
+     "options": [
+      [
+       true,
+       "On"
+      ],
+      [
+       false,
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "reverseMusic",
+     "label": "Music while reversing",
+     "options": [
+      [
+       "keep",
+       "Keep playing"
+      ],
+      [
+       "lower",
+       "Lower it"
+      ],
+      [
+       "pause",
+       "Pause it"
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}
