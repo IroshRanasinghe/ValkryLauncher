@@ -103,9 +103,12 @@ class _CarTurnerState extends State<CarTurner>
   /// Loads every side, so the car doesn't turn into an empty space.
   void _load() {
     final paint = _settings.carPaint;
-    if (paint == null || paint.name == _cached) return;
+    // Two car files both call their paint 'car': the folder tells them apart.
+    if (paint == null) return;
+    final key = '${paint.car.folder}/${paint.name}';
+    if (key == _cached) return;
     _dropPictures();
-    _cached = paint.name;
+    _cached = key;
     for (final side in paint.sides) {
       precacheImage(paint.imageFor(side), context);
     }

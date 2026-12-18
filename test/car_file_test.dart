@@ -111,5 +111,24 @@ void main() {
       await tester.pump();
       expect(s.carPaint, isNull);
     });
+
+    testWidgets('the home screen car changes as soon as the car does', (
+      tester,
+    ) async {
+      final s = AppSettings.instance..useCarPaint(aquaPaint('red')!);
+      // Built once, as a home layout that doesn't listen to the settings.
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: CarStage(color: Colors.red, night: false)),
+        ),
+      );
+      ImageProvider shown() =>
+          tester.widget<Image>(find.byType(Image).first).image;
+      expect(shown(), aquaPaint('red')!.imageFor(CarSide.right));
+
+      s.useCarFile(folder.path);
+      await tester.pump();
+      expect(shown(), s.carPaint!.imageFor(CarSide.right));
+    });
   });
 }

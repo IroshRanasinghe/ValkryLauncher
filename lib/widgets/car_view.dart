@@ -848,7 +848,11 @@ class _CarStageState extends State<CarStage>
     super.dispose();
   }
 
-  void _onSettings() => _wake();
+  void _onSettings() {
+    // A new car or picture shows at once, whoever holds the stage.
+    if (mounted) setState(() {});
+    _wake();
+  }
 
   void _onDemo() {
     if (CarStage.demoStart.value == null) {

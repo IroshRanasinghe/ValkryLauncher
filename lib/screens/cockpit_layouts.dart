@@ -1275,8 +1275,12 @@ class _Car extends StatelessWidget {
   /// Draws light on the floor under it.
   final bool floor;
 
+  // Changed in Settings while the home screen stays underneath it.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: AppSettings.instance, builder: _build);
+
+  Widget _build(BuildContext context, Widget? _) {
     final s = AppSettings.instance;
     if (!s.hasCarPicture) {
       return Center(
