@@ -114,6 +114,10 @@ class _StartSplashState extends State<StartSplash>
   late final AnimationController _a = AnimationController(
     vsync: this,
     duration: Duration(milliseconds: (_secs * 1000).clamp(2500, 10000)),
+    // Many head units turn Android's animations off, and Flutter then runs
+    // animations 20 times faster: the welcome would be over in a blink and
+    // stay on its last picture. It is the whole point of the screen.
+    animationBehavior: AnimationBehavior.preserve,
   );
   Timer? _close;
 
