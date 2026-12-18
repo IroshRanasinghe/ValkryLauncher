@@ -102,6 +102,34 @@ void main() {
     expect(find.text('Use my own photo'), findsOneWidget);
   });
 
+  testWidgets('no car yet: brand, model and name are not asked', (t) async {
+    await open(t);
+    expect(find.text('About you and your car'), findsNothing);
+  });
+
+  testWidgets('with their own photo: brand, model and name can be added', (
+    t,
+  ) async {
+    await open(t, prefs: {'carImagePath': photo});
+    expect(find.text('About you and your car'), findsOneWidget);
+    expect(find.text('Add brand'), findsOneWidget);
+    for (final (button, typed) in const [
+      ('Add model', 'Vitz'),
+      ('Add your name', 'Kasun'),
+    ]) {
+      await t.ensureVisible(find.text(button));
+      await t.tap(find.text(button));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField), typed);
+      await t.tap(find.text('Save'));
+      await t.pumpAndSettle();
+      expect(find.text(typed), findsOneWidget, reason: 'shown on its button');
+    }
+    final s = AppSettings.instance;
+    expect(s.carModelName, 'Vitz');
+    expect(s.userName, 'Kasun');
+  });
+
   // Common head unit shapes: an overflow fails the test by itself.
   for (final size in const [Size(1024, 600), Size(800, 480), Size(1280, 480)]) {
     for (final own in [false, true]) {

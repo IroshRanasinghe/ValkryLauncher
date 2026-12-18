@@ -11,7 +11,9 @@ import '../services/settings.dart';
 import '../services/setup_status.dart';
 import '../widgets/car_view.dart';
 import '../widgets/dash_card.dart';
+import 'car_profile_card.dart' show editCarBrand;
 import 'set_wheels_page.dart';
+import 'settings_screen.dart' show askText;
 import 'settings_sheet.dart';
 
 const _done = Color(0xFF3DDC84);
@@ -943,6 +945,14 @@ class _CarPicker extends StatelessWidget {
                 ),
               ],
             ),
+            // With their own car on screen, its name and theirs for the
+            // welcome screen and greetings.
+            if (s.hasCarPicture) ...[
+              const SizedBox(height: 16),
+              Text('About you and your car', style: t.titleSmall),
+              const SizedBox(height: 8),
+              const _CarDetails(),
+            ],
             const SizedBox(height: 16),
             Text('Theme', style: t.titleSmall),
             const SizedBox(height: 8),
@@ -962,6 +972,65 @@ class _CarPicker extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Brand, model and the driver's name, each a button that says what is set.
+class _CarDetails extends StatelessWidget {
+  const _CarDetails();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppSettings.instance;
+    Widget button(
+      IconData icon,
+      String what,
+      String value,
+      VoidCallback onTap,
+    ) => OutlinedButton.icon(
+      icon: Icon(value.isEmpty ? Icons.add_rounded : icon),
+      label: Text(value.isEmpty ? 'Add $what' : value),
+      onPressed: onTap,
+    );
+    // Const where it is used, so it listens itself.
+    return ListenableBuilder(
+      listenable: s,
+      builder: (context, _) => Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          button(
+            Icons.sell_outlined,
+            'brand',
+            s.carBrand,
+            () => editCarBrand(context),
+          ),
+          button(
+            Icons.directions_car_rounded,
+            'model',
+            s.carModelName,
+            () async {
+              final v = await askText(
+                context,
+                'Model',
+                s.carModelName,
+                'e.g. Aqua, Vitz, Fit, Wagon R',
+              );
+              if (v != null) s.carModelName = v;
+            },
+          ),
+          button(Icons.person_rounded, 'your name', s.userName, () async {
+            final v = await askText(
+              context,
+              'Your name',
+              s.userName,
+              'Used in "Good morning, …" and on the welcome screen',
+            );
+            if (v != null) s.userName = v;
+          }),
+        ],
       ),
     );
   }

@@ -259,7 +259,7 @@ class _Tiles extends StatelessWidget {
             icon: Icons.sell_outlined,
             label: 'Brand',
             value: s.carBrand,
-            onTap: () => _editBrand(context),
+            onTap: () => editCarBrand(context),
           ),
           _Tile(
             icon: Icons.directions_car_rounded,
@@ -362,7 +362,8 @@ class _Tile extends StatelessWidget {
   }
 }
 
-Future<void> _editBrand(BuildContext context) async {
+/// Lets the driver pick their car's brand from a list, or type another.
+Future<void> editCarBrand(BuildContext context) async {
   final s = AppSettings.instance;
   final picked = await SettingsPills<String>(
     values: [
