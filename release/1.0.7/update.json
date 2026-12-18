@@ -1,0 +1,10 @@
+{
+  "versionName": "1.0.7",
+  "build": 8,
+  "notes": "\u2022 A chime plays on the home screen, just before the welcome voice.\n\u2022 Head unit log, so you can watch wheel buttons and cameras on the unit.\n\u2022 Problem reports now show how the head unit talks to the launcher.\n\u2022 Fixed: choosing files on units without Android's file picker.\n\u2022 Fixed: the car start log after a reboot.\n\u2022 Fixed: the floating speed starts with an opaque colour.\n\u2022 Fixed: a YouTube video carries on when you reopen it from the launcher.\n\u2022 Fixed: the welcome screen's animation plays on units with animations turned off.",
+  "apks": {
+    "arm64-v8a": "car_launcher-1.0.7-arm64.apk",
+    "armeabi-v7a": "car_launcher-1.0.7-arm32.apk",
+    "universal": "car_launcher-1.0.7-universal.apk"
+  }
+}
