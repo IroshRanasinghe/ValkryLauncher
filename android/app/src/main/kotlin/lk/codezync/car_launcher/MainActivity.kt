@@ -291,7 +291,11 @@ class MainActivity : FlutterActivity() {
                 }
                 "mediaCommand" -> {
                     val t = controller?.transportControls
-                    when (call.argument<String>("command")) {
+                    val command = call.argument<String>("command")
+                    if (command == "pause" || (command == "toggle" &&
+                            controller?.playbackState?.state == PlaybackState.STATE_PLAYING)
+                    ) controller?.let { videoResume.paused(it.packageName) }
+                    when (command) {
                         "play" -> t?.play()
                         "pause" -> t?.pause()
                         "toggle" ->
@@ -396,11 +400,15 @@ class MainActivity : FlutterActivity() {
     override fun onStart() {
         super.onStart()
         sensors?.background = false
+        stopVideoResume()
+        videoResume.launcherShown(videoState(activeSessions()))
     }
 
     override fun onStop() {
         super.onStop()
         sensors?.background = true
+        // The launcher is covered, so YouTube is on the screen by now.
+        if (videoResumePending) main.postDelayed(videoResumer, VIDEO_RESUME_MS)
     }
 
     override fun onPause() {
@@ -435,6 +443,7 @@ class MainActivity : FlutterActivity() {
     override fun onBackPressed() {}
 
     override fun onDestroy() {
+        stopVideoResume()
         try {
             unregisterReceiver(screenReceiver)
             unregisterReceiver(sessionReceiver)
@@ -494,7 +503,9 @@ class MainActivity : FlutterActivity() {
         val intent = packageManager.getLaunchIntentForPackage(pkg) ?: return false
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return try {
-            startActivity(intent); true
+            startActivity(intent)
+            resumeVideo(pkg)
+            true
         } catch (e: Exception) {
             false
         }
@@ -511,10 +522,72 @@ class MainActivity : FlutterActivity() {
             } else {
                 startIntentSender(screen.intentSender, null, 0, 0, 0)
             }
+            resumeVideo(c.packageName)
             true
         } catch (e: Exception) {
             launch(c.packageName)
         }
+    }
+
+    // ---- YouTube carries on -------------------------------------------------
+
+    private val videoResume = VideoResume()
+    private var videoResumePending = false
+    private var videoResumeTries = 0
+
+    /** [pkg] is being opened: [onStop] starts its video if it was playing. */
+    private fun resumeVideo(pkg: String) {
+        val otherPlaying = activeSessions().any {
+            it.packageName != pkg && it.playbackState?.state == PlaybackState.STATE_PLAYING
+        }
+        if (videoResume.opened(pkg, otherPlaying)) videoResumePending = true
+    }
+
+    private fun stopVideoResume() {
+        main.removeCallbacks(videoResumer)
+        videoResumePending = false
+        videoResumeTries = 0
+    }
+
+    // YouTube needs a moment before it listens, longer on a slow unit.
+    private val videoResumer = object : Runnable {
+        private var sent = false
+
+        override fun run() {
+            if (videoResumeTries++ == 0) sent = false
+            val sessions = activeSessions()
+            when (videoResume.step(videoState(sessions), sent)) {
+                VideoResume.Step.DONE -> return stopVideoResume()
+                VideoResume.Step.WAIT -> {}
+                VideoResume.Step.PLAY ->
+                    sessions.firstOrNull { it.packageName == VideoResume.YOUTUBE }?.let {
+                        it.transportControls.play()
+                        sent = true
+                    }
+            }
+            if (videoResumeTries < VIDEO_RESUME_TRIES) main.postDelayed(this, VIDEO_RESUME_MS)
+            else stopVideoResume()
+        }
+    }
+
+    private fun videoState(sessions: List<MediaController>): VideoResume.State =
+        when (sessions.firstOrNull { it.packageName == VideoResume.YOUTUBE }?.playbackState?.state) {
+            PlaybackState.STATE_PLAYING -> VideoResume.State.PLAYING
+            PlaybackState.STATE_BUFFERING -> VideoResume.State.BUFFERING
+            PlaybackState.STATE_PAUSED -> VideoResume.State.PAUSED
+            else -> VideoResume.State.STOPPED
+        }
+
+    /** Empty without notification access. */
+    private fun activeSessions(): List<MediaController> = try {
+        (getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager).getActiveSessions(listenerComponent)
+    } catch (e: SecurityException) {
+        emptyList()
+    }
+
+    private companion object {
+        const val VIDEO_RESUME_MS = 700L
+        const val VIDEO_RESUME_TRIES = 8
     }
 
     // ---- Media (now playing) ------------------------------------------------
