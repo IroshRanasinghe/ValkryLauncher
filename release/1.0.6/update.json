@@ -1,0 +1,10 @@
+{
+  "versionName": "1.0.6",
+  "build": 7,
+  "notes": "\u2022 Spoken welcome when the car starts, in a woman or man voice. Download the voice in Settings.\n\u2022 Spoken reminders as your revenue licence, insurance, emission test and driving licence dates get close.\n\u2022 Choose what happens at car start: resume music, play the radio, open navigation, or come back to Car Launcher.\n\u2022 Volume button in the top bar: tap for volume, hold to mute. Two fingers up/down change the volume, left/right change the song.\n\u2022 Your car turns in 3D from a car file, and you can add its brand, model and your name in setup.\n\u2022 An \"Update to\u2026\" pill on the home screen when a new version is ready.\n\u2022 The welcome screen now shows each time the launcher opens.\n\u2022 Fixed: the home screen car changes as soon as you change it.",
+  "apks": {
+    "arm64-v8a": "car_launcher-1.0.6-arm64.apk",
+    "armeabi-v7a": "car_launcher-1.0.6-arm32.apk",
+    "universal": "car_launcher-1.0.6-universal.apk"
+  }
+}
