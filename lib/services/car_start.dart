@@ -56,8 +56,9 @@ class CarStart {
     }
     // Give the head unit a moment to finish waking (Bluetooth, audio).
     await Future<void>.delayed(const Duration(seconds: 4));
-    // The spoken welcome, once the welcome screen has gone. Music and the
-    // start apps wait for it, so they don't talk over each other.
+    // On the home screen: the chime and the spoken welcome, once the
+    // welcome screen has gone. Music and the start apps wait for it, so
+    // they don't talk over each other.
     await StartSplash.closed;
     await WelcomeVoice.play();
     // Extra apps first (dashcam, OBD app...), a few seconds apart.

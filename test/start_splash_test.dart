@@ -46,7 +46,6 @@ void main() {
     start = null;
     ready = true;
     StartSplash.forget();
-    WelcomeVoice.forgetChime();
   });
 
   final splash = find.byType(StartSplash);
@@ -129,9 +128,7 @@ void main() {
     expect(splash, findsNothing);
   });
 
-  testWidgets('the chime plays as the welcome screen shows, once', (t) async {
-    await open(t);
-    AppSettings.instance.welcomeChime = WelcomeChime.soft;
+  List<List<Object?>> listen(WidgetTester t) {
     final played = <List<Object?>>[];
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('car_launcher/voice'),
@@ -142,32 +139,59 @@ void main() {
         return 'done';
       },
     );
+    return played;
+  }
+
+  testWidgets('a short stop is silent', (t) async {
+    await open(t);
+    final played = listen(t);
     start = 'wake';
     await CarStart.check();
     await pumpFor(t, 500);
     expect(splash, findsOneWidget);
-    expect(played, [
-      ['assets/voice/chime_soft.ogg'],
-    ]);
+    expect(played, isEmpty);
     await pumpFor(t, 6000);
   });
 
-  testWidgets('no chime when it is set to None', (t) async {
+  testWidgets('just opening the launcher is silent', (t) async {
     await open(t);
-    AppSettings.instance.welcomeChime = WelcomeChime.none;
-    var calls = 0;
-    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      const MethodChannel('car_launcher/voice'),
-      (c) async {
-        calls++;
-        return 'done';
-      },
-    );
-    start = 'wake';
+    final played = listen(t);
+    await CarStart.check(opened: true);
+    await pumpFor(t, 500);
+    expect(splash, findsOneWidget);
+    expect(played, isEmpty);
+    await pumpFor(t, 6000);
+  });
+
+  testWidgets('at home: the chime, even before the voice is downloaded', (
+    t,
+  ) async {
+    await open(t);
+    AppSettings.instance.welcomeChime = WelcomeChime.soft;
+    final played = listen(t);
+    await t.runAsync(() => WelcomeVoice.play());
+    expect(played, [
+      ['assets/voice/chime_soft.ogg'],
+    ]);
+  });
+
+  testWidgets('a car start: silent welcome screen, then at home the chime', (
+    t,
+  ) async {
+    await open(t);
+    AppSettings.instance.welcomeChime = WelcomeChime.soft;
+    final played = listen(t);
+    start = 'start';
     await CarStart.check();
     await pumpFor(t, 500);
     expect(splash, findsOneWidget);
-    expect(calls, 0);
-    await pumpFor(t, 6000);
+    expect(played, isEmpty);
+    await pumpFor(t, 8000);
+    expect(splash, findsNothing);
+    await t.runAsync(() => Future<void>.delayed(Duration.zero));
+    await pumpFor(t, 500);
+    expect(played, [
+      ['assets/voice/chime_soft.ogg'],
+    ]);
   });
 }

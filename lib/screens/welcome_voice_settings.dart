@@ -33,8 +33,7 @@ class WelcomeVoiceSettings extends StatelessWidget {
           _Voices(),
           SettingsRow(
             title: 'Chime first',
-            subtitle:
-                'A short tune as the welcome screen shows, before the voice',
+            subtitle: 'A short tune on the home screen, just before the voice',
             child: SettingsPills<WelcomeChime>(
               values: WelcomeChime.values,
               selected: s.welcomeChime,
