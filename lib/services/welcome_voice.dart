@@ -534,32 +534,60 @@ class WelcomeVoice {
     if (clips.isEmpty && (!preview || s.welcomeChime == WelcomeChime.none)) {
       return 'off';
     }
-    final r = await speak(clips);
+    final r = await speak(clips, chime: preview || !_chimedJustNow);
     if (!preview && (r == 'done' || r == 'stopped')) {
       SpokenReminders.heard([for (final x in due) x.$1]);
     }
     return r;
   }
 
-  /// Plays [clips] in the chosen voice, after the chime. 'missing' when the
-  /// voice isn't downloaded yet: then nothing plays, not even the chime.
-  static Future<String> speak(List<String> clips) async {
+  static DateTime? _chimedAt;
+
+  /// True when the welcome screen's chime played a moment ago: the voice
+  /// that follows it then starts without one.
+  static bool get _chimedJustNow {
+    final t = _chimedAt;
+    return t != null &&
+        DateTime.now().difference(t) < const Duration(minutes: 1);
+  }
+
+  @visibleForTesting
+  static void forgetChime() => _chimedAt = null;
+
+  /// Plays only the chosen chime, as the welcome screen comes up. Needs no
+  /// downloaded voice. Same answers as [speak], 'off' when the chime is None.
+  static Future<String> chime() async {
+    final c = AppSettings.instance.welcomeChime;
+    if (c == WelcomeChime.none) return 'off';
+    _chimedAt = DateTime.now();
+    return _play([_chime(c)], chime: false);
+  }
+
+  /// Plays [clips] in the chosen voice, after the chime unless [chime] is
+  /// false. 'missing' when the voice isn't downloaded yet: then nothing
+  /// plays, not even the chime.
+  static Future<String> speak(List<String> clips, {bool chime = true}) async {
     final s = AppSettings.instance;
     final folder = await VoicePack.folder(s.welcomeSpeaker);
     if (folder == null) {
       unawaited(VoicePack.ensure());
       return 'missing';
     }
-    final files = [
-      if (s.welcomeChime != WelcomeChime.none) _chime(s.welcomeChime),
+    final withChime = chime && s.welcomeChime != WelcomeChime.none;
+    return _play([
+      if (withChime) _chime(s.welcomeChime),
       for (final c in clips) '$folder/$c.ogg',
-    ];
+    ], chime: withChime);
+  }
+
+  static Future<String> _play(List<String> files, {required bool chime}) async {
+    final s = AppSettings.instance;
     speaking.value = true;
     try {
       final r = await _channel.invokeMethod<String>('speak', {
         'files': files,
         'volume': s.welcomeVolume / 100,
-        'chime': s.welcomeChime != WelcomeChime.none,
+        'chime': chime,
         'chimeGap': chimeGap.inMilliseconds,
         'gap': sentenceGap.inMilliseconds,
       });

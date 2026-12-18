@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../services/app_nav.dart';
 import '../services/native_bridge.dart';
 import '../services/settings.dart';
+import '../services/welcome_voice.dart';
 import '../widgets/car_view.dart';
 import '../widgets/photo_wheels.dart';
 import '../widgets/dash_card.dart';
@@ -130,6 +131,8 @@ class _StartSplashState extends State<StartSplash>
 
   void _begin() {
     if (!mounted) return;
+    // The chime as the screen comes up; the spoken welcome follows later.
+    unawaited(WelcomeVoice.chime());
     _a.forward();
     _close = Timer(Duration(seconds: _secs), _done);
   }
