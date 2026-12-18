@@ -738,8 +738,8 @@ class _LightsProgress extends StatelessWidget {
 }
 
 /// The driver's car with its lamps on or off; null follows the real ones. An
-/// own photo has no lamps we know, so without a built-in car it's the low
-/// beam sign from the dashboard.
+/// own photo, or a built-in car whose lamps aren't measured, has no lamps we
+/// could light, so then it's the low beam sign from the dashboard.
 class _ExampleCar extends StatelessWidget {
   const _ExampleCar({this.lights});
 
@@ -748,8 +748,8 @@ class _ExampleCar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppSettings.instance;
-    final paint = s.carImagePath == null ? aquaPaint(s.carPhoto) : null;
-    if (paint == null) {
+    final paint = s.carImagePath == null ? s.carPaint : null;
+    if (paint == null || !paint.car.lamps) {
       return ListenableBuilder(
         listenable: Headlights.instance,
         builder: (_, _) =>
@@ -884,9 +884,23 @@ class _CarPicker extends StatelessWidget {
                           style: t.bodySmall,
                         ),
                         const SizedBox(height: 12),
-                        const CarModelPicker(),
-                        const SizedBox(height: 12),
-                        if (s.carPhoto != null) const AquaPaintPicker(),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.view_in_ar_rounded),
+                          label: const Text('Open car file'),
+                          onPressed: () => openCarFile(context),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'If your seller sent you a 3D car of your own '
+                          '(a .car file).',
+                          style: t.bodySmall,
+                        ),
+                        if (s.carPaint != null) ...[
+                          const SizedBox(height: 12),
+                          const CarModelPicker(),
+                          const SizedBox(height: 12),
+                          const CarPaintPicker(),
+                        ],
                       ] else
                         Wrap(
                           spacing: 8,

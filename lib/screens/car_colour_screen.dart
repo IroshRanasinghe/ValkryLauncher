@@ -68,7 +68,7 @@ class CarColourScreen extends StatelessWidget {
                           children: [
                             _Car(fill: false),
                             SizedBox(height: 16),
-                            AquaPaintPicker(),
+                            CarPaintPicker(),
                           ],
                         ),
                       )
@@ -87,9 +87,7 @@ class CarColourScreen extends StatelessWidget {
                             flex: 4,
                             child: SingleChildScrollView(
                               padding: const EdgeInsets.only(bottom: 16),
-                              child: AquaPaintPicker(
-                                height: box.maxHeight - 16,
-                              ),
+                              child: CarPaintPicker(height: box.maxHeight - 16),
                             ),
                           ),
                         ],
@@ -119,7 +117,7 @@ class _CarState extends State<_Car> {
 
   /// The paint on screen. A paint is mixed the first time it is picked, so
   /// the old one stays until the new one is ready, instead of no car at all.
-  late AquaPaint? _shown = aquaPaint(_settings.carPhoto);
+  late CarPaint? _shown = _settings.carPaint;
 
   @override
   void initState() {
@@ -134,11 +132,11 @@ class _CarState extends State<_Car> {
   }
 
   Future<void> _load() async {
-    final paint = aquaPaint(_settings.carPhoto);
+    final paint = _settings.carPaint;
     if (paint == null || paint == _shown) return;
     await precacheImage(paint.imageFor(CarSide.right), context);
     // Another colour may have been picked meanwhile.
-    if (mounted && _settings.carPhoto == paint.name) {
+    if (mounted && _settings.carPaint == paint) {
       setState(() => _shown = paint);
     }
   }
@@ -172,7 +170,7 @@ class _CarState extends State<_Car> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                aquaPaint(s.carPhoto)?.label ?? '',
+                s.carPaint?.label ?? '',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(

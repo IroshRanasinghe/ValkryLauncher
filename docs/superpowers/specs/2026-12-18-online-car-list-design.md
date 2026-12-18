@@ -1,7 +1,36 @@
 # Online car list: design
 
 Status: online list on hold. Optional car and car in the licence file: asked
-for and built 2026-12-18.
+for and built 2026-12-18. Chosen instead of the online list and of a Firebase
+seller portal (2026-12-18): the car pictures go inside the app. See "Chosen:
+pictures inside the app" below.
+
+## Chosen: pictures inside the app
+
+The seller can't pay for Firebase Storage (Blaze plan) and asked for the
+simplest way: every car's pictures are bundled. About 0.1 MB a car, so 20 cars
+add about 2.5 MB. No internet, no server, less to go wrong.
+
+- `builtInCars` in `lib/services/car_list.dart` is the one list. Plain Dart,
+  read by the app and `tool/licence_key.dart`. It replaces `cars.json`.
+- A car needs only a grey side photo (`grey.webp`), a paint mask
+  (`paint_mask.webp`) and its two wheels measured. Paints come from one list of
+  paint colours (`paintColours` in `car_view.dart`); each car names the ones it
+  came in, with the maker's names.
+- Extras only the Aqua has so far, each optional per car: front and rear photos
+  (`endPaints`), 360° turning (`turnPaints`), cut-out rims (`rims`) and lit
+  lamps (`lamps`). Without rims a round piece of the photo turns, as on an own
+  photo. Without lamps the headlight step shows the dashboard low-beam sign.
+- Settings: `carId` says which car (none means the Aqua, so old settings keep
+  working); `carPhoto` stays the paint name.
+- Setup and Settings → Car list every built-in car as a choice, then its paints.
+  "Use my own photo" stays for cars that aren't in the app.
+- `tool/new_car.py` prepares a car from one photo: crops it, makes it grey at
+  the Aqua's brightness, guesses the wheels, and makes the mask and a preview.
+  Windows, lamps and trim are outlined by hand in `tool/cars/<id>.json`.
+- Trade-off: each new car needs a new app version, and a licence file can name
+  only a car the buyer's version has.
+- Still needed for each car: one clear side photo the seller may legally use.
 
 ## Built first: the car in the licence file
 

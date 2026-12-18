@@ -76,7 +76,7 @@ class _LicenceScreenState extends State<LicenceScreen> {
     // Before anything else: the key may already have closed this screen.
     if (ok && car != null) {
       try {
-        await useBuyerCar(car);
+        useBuyerCar(car);
       } catch (_) {} // only a picture: the key still counts
     }
     _busy = false;

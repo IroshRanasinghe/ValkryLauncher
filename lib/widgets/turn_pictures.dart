@@ -19,7 +19,7 @@ class TurnPictures extends ChangeNotifier {
     }
   }
 
-  final AquaPaint paint;
+  final CarPaint paint;
 
   static const _coarse = 4;
 
@@ -100,7 +100,10 @@ class TurnPictures extends ChangeNotifier {
     try {
       for (int? a; !_disposed && (a = _next()) != null;) {
         _busy.add(a!);
-        final buffer = await rootBundle.loadBuffer(paint.moveAsset(a));
+        final path = paint.moveAsset(a);
+        final buffer = path.startsWith('/')
+            ? await ui.ImmutableBuffer.fromFilePath(path)
+            : await rootBundle.loadBuffer(path);
         final codec = await ui.instantiateImageCodecFromBuffer(buffer);
         final image = (await codec.getNextFrame()).image;
         codec.dispose();

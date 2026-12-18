@@ -103,7 +103,7 @@ class _CarPanel extends StatelessWidget {
     final s = AppSettings.instance;
     final night = Theme.of(context).brightness == Brightness.dark;
     // Only the built-in car can be turned and painted.
-    final paint = s.carImagePath == null ? aquaPaint(s.carPhoto) : null;
+    final paint = s.carImagePath == null ? s.carPaint : null;
     final name = _OneLine(
       s.carName.isEmpty ? 'Your car' : s.carName,
       const TextStyle(fontSize: 26, fontWeight: FontWeight.w700),

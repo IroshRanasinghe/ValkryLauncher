@@ -1,6 +1,7 @@
 // Setup wizard: the driver's own car photo on the car step.
 import 'dart:io';
 
+import 'package:car_launcher/services/car_list.dart';
 import 'package:car_launcher/screens/set_wheels_page.dart';
 import 'package:car_launcher/screens/setup_screen.dart';
 import 'package:car_launcher/services/settings.dart';
@@ -73,7 +74,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Change photo'), findsOneWidget);
     expect(find.text('Use my own photo'), findsNothing);
-    expect(find.text('Toyota Aqua photo'), findsNothing);
+    expect(find.text('Remove car'), findsNothing);
   });
 
   testWidgets('cancelling the photo picker changes nothing', (t) async {
@@ -81,7 +82,9 @@ void main() {
     await press(t, 'Use my own photo');
     expect(AppSettings.instance.carImagePath, isNull);
     expect(find.byType(SetWheelsPage), findsNothing);
-    expect(find.text('Toyota Aqua photo'), findsOneWidget);
+    // Built-in cars aren't offered: buyers add their own.
+    expect(find.text(toyotaAqua.name), findsNothing);
+    expect(find.text('No picture'), findsNothing);
   });
 
   testWidgets('removing asks first, then the Aqua is back', (t) async {

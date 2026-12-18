@@ -123,12 +123,12 @@ void main() {
 
     test('grey has a picture every 5 degrees between its sides', () {
       final grey = aquaPaint('grey')!;
-      for (var a = 0; a < 360; a += AquaPaint.turnStep) {
+      for (var a = 0; a < 360; a += CarPaint.turnStep) {
         final image = grey.turnImage(a);
         if (a % 90 == 0) {
           expect(image, isNull, reason: 'the side has its own photo');
         } else {
-          expect(File(image!.assetName).existsSync(), isTrue, reason: '$a');
+          expect(File((image! as AssetImage).assetName).existsSync(), isTrue, reason: '$a');
         }
       }
       expect(aquaPaint('black')!.turnImage(45), isNull);
@@ -482,7 +482,7 @@ void main() {
       await g.up(timeStamp: const Duration(seconds: 2));
       await t.pumpAndSettle();
       expect(s.carAngle, inInclusiveRange(30, 70));
-      expect(s.carAngle % AquaPaint.turnStep, 0);
+      expect(s.carAngle % CarPaint.turnStep, 0);
       expect(t.widget<CarView>(car).turn, s.carAngle);
       expect(find.text('Front right'), findsOneWidget);
     });
@@ -534,7 +534,7 @@ void main() {
       await load();
       await t.pumpAndSettle();
       expect(t.widget<CarView>(car).moving, isNull, reason: 'sharp again');
-      expect(s.carAngle % AquaPaint.turnStep, 0);
+      expect(s.carAngle % CarPaint.turnStep, 0);
       expect(t.takeException(), isNull);
     });
 

@@ -5,8 +5,10 @@
 //
 // The second way puts the customer's car in the file, so the launcher shows it
 // as soon as they open the file. Without a car it asks for one. The cars it
-// knows are in assets/cars/cars.json. Launcher 1.0.5 and older can't open a
-// file with a car in it: the customer has to update first.
+// knows are builtInCars in lib/services/car_list.dart: only a car the
+// customer's launcher version has pictures of can be shown. Launcher 1.0.5
+// and older can't open a file with a car in it: the customer has to update
+// first.
 //
 // The customer reads the code from the launcher (Settings → App → Licence,
 // or the screen after the trial). The key is shown and also saved as a text
@@ -37,11 +39,7 @@ Never _stop(String message) {
 
 /// The customer's car from the command line, or asked for. Null for none.
 BuyerCar? _car(String? typed) {
-  final cars = ListedCar.parse(
-    File.fromUri(
-      Platform.script.resolve('../assets/cars/cars.json'),
-    ).readAsStringSync(),
-  );
+  const cars = builtInCars;
   if (typed != null) {
     try {
       return BuyerCar.find(typed, cars);

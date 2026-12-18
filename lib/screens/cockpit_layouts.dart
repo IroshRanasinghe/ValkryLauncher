@@ -2403,7 +2403,7 @@ class _CarCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppSettings.instance;
     final look = _Look.of(context);
-    final paint = s.carImagePath == null ? aquaPaint(s.carPhoto)?.label : null;
+    final paint = s.carImagePath == null ? s.carPaint?.label : null;
     final second = paint ?? s.carPlate;
     String saved(String address) => address.isEmpty ? 'Tap to set' : address;
     return DecoratedBox(

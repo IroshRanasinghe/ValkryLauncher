@@ -19,9 +19,7 @@ final private = base64Url.encode(List.generate(32, (i) => i));
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final cars = ListedCar.parse(
-    File('assets/cars/cars.json').readAsStringSync(),
-  );
+  const cars = builtInCars;
   const aqua = 'toyota_aqua_2011';
 
   Future<AppSettings> settings([Map<String, Object> prefs = const {}]) async {
@@ -32,9 +30,44 @@ void main() {
     return AppSettings.instance;
   }
 
-  test('the list offers exactly the paints the launcher has', () {
-    expect(cars.single.id, aqua);
-    expect(cars.single.paints, [for (final p in aquaPaints) p.name]);
+  test('the Aqua offers every paint it always had, in the same order', () {
+    expect(cars.first.id, aqua);
+    expect(
+      [for (final p in aquaPaints) p.name],
+      [
+        'blue', 'red', 'orange', 'yellow', 'lime', 'plum', //
+        'darkplum', 'white', 'silver', 'grey', 'black',
+      ],
+    );
+  });
+
+  test('every built-in car has its pictures and known paints', () {
+    final ids = <String>{};
+    for (final car in cars) {
+      expect(ids.add(car.id), isTrue, reason: '${car.id} twice');
+      expect(car.wheels, hasLength(6), reason: car.id);
+      for (final file in ['grey.webp', 'paint_mask.webp']) {
+        expect(
+          File('${car.folder}/$file').existsSync(),
+          isTrue,
+          reason: '${car.folder}/$file',
+        );
+      }
+      expect(
+        paintsOf(car),
+        hasLength(car.paints.length),
+        reason: '${car.id} has a paint the launcher can\'t make',
+      );
+      for (final p in car.endPaints) {
+        for (final end in ['front', 'rear']) {
+          expect(
+            File('${car.folder}/${p}_$end.webp').existsSync(),
+            isTrue,
+            reason: '${car.folder}/${p}_$end.webp',
+          );
+        }
+      }
+    }
   });
 
   group('what the seller types', () {
@@ -66,7 +99,9 @@ void main() {
           model: 'Wagon R',
           from: 2012,
           to: 2016,
-          paints: ['white'],
+          folder: 'x',
+          wheels: [0.2, 0.8, 0.05, 0.8, 0.8, 0.05],
+          paints: {'white': 'White'},
         ),
         ListedCar(
           id: 'r2',
@@ -74,7 +109,9 @@ void main() {
           model: 'Wagon R',
           from: 2017,
           to: 2025,
-          paints: ['white'],
+          folder: 'x',
+          wheels: [0.2, 0.8, 0.05, 0.8, 0.8, 0.05],
+          paints: {'white': 'White'},
         ),
       ];
       expect(BuyerCar.find('suzuki wagon r 2016 white', two).id, 'r1');
@@ -106,7 +143,7 @@ void main() {
 
     test('is shown with its name, year and colour', () async {
       final s = await settings();
-      await useBuyerCar(car);
+      useBuyerCar(car);
       expect((s.carName, s.carYear), ('Toyota Aqua', '2012'));
       expect((s.carPhoto, s.carColor), ('white', aquaPaint('white')!.color));
     });
@@ -117,13 +154,13 @@ void main() {
         'carBrand': 'Honda',
         'carModelName': 'Fit',
       });
-      await useBuyerCar(car);
+      useBuyerCar(car);
       expect((s.carPhoto, s.carName, s.carYear), ('red', 'Honda Fit', ''));
     });
 
     test('that this version does not know changes nothing', () async {
       final s = await settings();
-      await useBuyerCar(const BuyerCar(id: 'toyota_vitz_2010', year: 2012));
+      useBuyerCar(const BuyerCar(id: 'toyota_vitz_2010', year: 2012));
       expect((s.hasCarPicture, s.carName), (false, ''));
     });
   });

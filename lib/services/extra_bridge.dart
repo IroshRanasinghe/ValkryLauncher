@@ -238,6 +238,15 @@ class Extra {
 
   static Future<String?> openDocument() => _call<String>('openDocument');
 
+  /// Lets the driver pick a car file from the seller and unpacks it. Returns
+  /// its folder, or null when cancelled; throws [PlatformException] with a
+  /// message the driver can read when the file is not a car file.
+  static Future<String?> openCarFile() => _call<String>('openCarFile');
+
+  /// Deletes a folder a car file was unpacked into.
+  static Future<bool> deleteCarFolder(String path) async =>
+      await _call<bool>('deleteCarFolder', {'path': path}) ?? false;
+
   // ---- Brightness ----
   static Future<bool> canWriteSettings() async =>
       await _call<bool>('canWriteSettings') ?? false;
