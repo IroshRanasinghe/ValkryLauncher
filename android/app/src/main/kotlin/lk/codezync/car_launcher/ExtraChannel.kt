@@ -209,7 +209,7 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
                 OverlayService.start(
                     activity,
                     call.argument<Int>("limit") ?: 0,
-                    call.argument<Int>("color") ?: 0xFFFF7A1A.toInt(),
+                    colourArg(call.argument<Any>("color")) ?: 0xFFFF7A1A.toInt(),
                     call.argument<Int>("size") ?: 96,
                     call.argument<Boolean>("miles") ?: false,
                     call.argument<Double>("factor") ?: 1.0,
@@ -493,3 +493,9 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
         return null
     }
 }
+
+/**
+ * An ARGB colour sent from Dart. Flutter sends any int above 2^31 - 1 as a Long,
+ * and every opaque colour is one, so reading it as an Int throws.
+ */
+internal fun colourArg(v: Any?): Int? = (v as? Number)?.toInt()
