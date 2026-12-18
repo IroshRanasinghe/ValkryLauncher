@@ -228,6 +228,20 @@ class UpdateWatch {
 
   static Timer? _timer;
 
+  /// Set by the home screen's update pill: Settings → App starts the
+  /// download as soon as it opens.
+  static bool installRequested = false;
+
+  /// Opens Settings → App and starts updating to [available].
+  static void openInstall() {
+    installRequested = true;
+    appNavigator.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const SettingsScreen(section: SettingsSection.app),
+      ),
+    );
+  }
+
   static void start() {
     _timer?.cancel();
     // First look a minute after start-up, then every hour (a check only
@@ -252,7 +266,9 @@ class UpdateWatch {
     }
     try {
       final u = await AppUpdate.check(s.updateUrl);
-      s.lastUpdateCheck = now;
+      // While an update waits, look again after each restart so the home
+      // screen's pill comes back after the car is switched off and on.
+      if (u == null) s.lastUpdateCheck = now;
       available.value = u;
       if (u != null) _announce(u);
     } catch (_) {
@@ -274,15 +290,7 @@ class UpdateWatch {
         icon: Icons.system_update_rounded,
         title: 'Update ready: version ${u.versionName}',
         text: 'Install it from Settings → App when you\'re parked',
-        action: (
-          'Update',
-          () => appNavigator.currentState?.push(
-            MaterialPageRoute<void>(
-              builder: (_) =>
-                  const SettingsScreen(section: SettingsSection.app),
-            ),
-          ),
-        ),
+        action: ('Update', openInstall),
       ),
       duration: const Duration(minutes: 1),
     );

@@ -1492,6 +1492,14 @@ class AppSettings extends ChangeNotifier {
   int get skippedUpdateBuild => _prefs.getInt('skippedUpdateBuild') ?? 0;
   set skippedUpdateBuild(int v) => _prefs.setInt('skippedUpdateBuild', v);
 
+  /// A build whose "Update to …" pill was closed on the home screen: the
+  /// pill comes back only for a newer one.
+  int get updatePillHiddenBuild => _prefs.getInt('updatePillHiddenBuild') ?? 0;
+  set updatePillHiddenBuild(int v) {
+    _prefs.setInt('updatePillHiddenBuild', v);
+    notifyListeners();
+  }
+
   set updateUrl(String v) {
     _prefs.setString('updateUrl', v.trim());
     notifyListeners();

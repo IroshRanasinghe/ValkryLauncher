@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'camera_screen.dart';
 import 'package:intl/intl.dart';
 
+import '../services/app_update.dart';
 import '../services/child_lock.dart';
 import '../services/drive_tracker.dart';
 import '../services/extra_bridge.dart';
@@ -272,12 +273,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                         },
                                       ),
                                     ),
-                                    if (!layout.fullScreen)
-                                      const Positioned(
-                                        right: 0,
-                                        bottom: 0,
-                                        child: _SetupPill(),
+                                    Positioned(
+                                      right: layout.fullScreen ? 18 : 0,
+                                      bottom: layout.fullScreen ? 100 : 0,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.end,
+                                        children: [
+                                          const _UpdatePill(),
+                                          if (!layout.fullScreen)
+                                            const _SetupPill(),
+                                        ],
                                       ),
+                                    ),
                                     Positioned(
                                       top: layout.fullScreen ? 56 : 0,
                                       left: 0,
@@ -370,6 +378,100 @@ class _SetupPill extends StatelessWidget {
                 onPressed: () => s.setupPillHidden = true,
               ),
             ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// "Update to 1.0.6  ✕" while a newer version waits. Tap to download and
+/// install it; ✕ hides it until a newer one comes out. Hidden while driving,
+/// and back once the car has stood still for [_parkedAfter].
+class _UpdatePill extends StatefulWidget {
+  const _UpdatePill();
+
+  @override
+  State<_UpdatePill> createState() => _UpdatePillState();
+}
+
+class _UpdatePillState extends State<_UpdatePill> {
+  /// Long enough that a red light doesn't bring it back.
+  static const _parkedAfter = Duration(seconds: 30);
+
+  final _drive = DriveTracker.instance;
+  late bool _parked = _drive.speedKmh < 3;
+  Timer? _wait;
+
+  @override
+  void initState() {
+    super.initState();
+    _drive.addListener(_onDrive);
+  }
+
+  @override
+  void dispose() {
+    _drive.removeListener(_onDrive);
+    _wait?.cancel();
+    super.dispose();
+  }
+
+  void _onDrive() {
+    if (_drive.speedKmh >= 3) {
+      _wait?.cancel();
+      _wait = null;
+      if (_parked) setState(() => _parked = false);
+    } else if (!_parked && _wait == null) {
+      _wait = Timer(_parkedAfter, () {
+        _wait = null;
+        if (mounted) setState(() => _parked = true);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppSettings.instance;
+    return ListenableBuilder(
+      listenable: Listenable.merge([UpdateWatch.available, s]),
+      builder: (context, _) {
+        final u = UpdateWatch.available.value;
+        if (!_parked || u == null || u.build <= s.updatePillHiddenBuild) {
+          return const SizedBox();
+        }
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Material(
+            color: const Color(0xFFFF7A1A),
+            shape: const StadiumBorder(),
+            clipBehavior: Clip.antiAlias,
+            elevation: 6,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                InkWell(
+                  onTap: UpdateWatch.openInstall,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 12, 14, 12),
+                    child: Text(
+                      'Update to ${u.versionName}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 17,
+                      ),
+                    ),
+                  ),
+                ),
+                Container(width: 1, height: 24, color: Colors.white38),
+                IconButton(
+                  color: Colors.white,
+                  tooltip: 'Not now',
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => s.updatePillHiddenBuild = u.build,
+                ),
+              ],
+            ),
           ),
         );
       },

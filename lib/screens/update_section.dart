@@ -38,6 +38,16 @@ class _UpdateSectionState extends State<UpdateSection> {
             : 'The update wasn\'t installed: ${r.$2}',
       );
     });
+    // Opened from the home screen's "Update to …" pill.
+    if (UpdateWatch.installRequested) {
+      UpdateWatch.installRequested = false;
+      final link = AppSettings.instance.updateUrl;
+      if (link.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _check(link);
+        });
+      }
+    }
   }
 
   @override
