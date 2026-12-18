@@ -539,9 +539,9 @@ class _CarPanel extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               CardLabel(
-                AppSettings.instance.carPhoto != null
-                    ? 'Your Aqua'
-                    : 'Your car',
+                AppSettings.instance.carName.isEmpty
+                    ? 'Your car'
+                    : AppSettings.instance.carName,
               ),
               Expanded(
                 child: Stack(

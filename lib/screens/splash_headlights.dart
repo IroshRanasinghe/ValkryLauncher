@@ -32,7 +32,7 @@ class SplashHeadlights extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppSettings.instance;
-    final paint = s.carImagePath == null ? aquaPaint(s.carPhoto) : null;
+    final paint = s.carImagePath == null ? s.carPaint : null;
     final front = paint?.hasEnds ?? false;
     final greeting = greetingFor(DateTime.now());
     final details = [

@@ -1,6 +1,14 @@
 // Makes the licence key for one unit.
 //
 //   dart run tool/licence_key.dart 7KQ2-M9XT
+//   dart run tool/licence_key.dart 7KQ2-M9XT "Toyota Aqua 2012 white"
+//
+// The second way puts the customer's car in the file, so the launcher shows it
+// as soon as they open the file. Without a car it asks for one. The cars it
+// knows are builtInCars in lib/services/car_list.dart: only a car the
+// customer's launcher version has pictures of can be shown. Launcher 1.0.5
+// and older can't open a file with a car in it: the customer has to update
+// first.
 //
 // The customer reads the code from the launcher (Settings → App → Licence,
 // or the screen after the trial). The key is shown and also saved as a text
@@ -18,6 +26,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:car_launcher/services/car_list.dart';
 import 'package:car_launcher/services/licence_code.dart';
 
 const _privateField = 'LICENCE_PRIVATE_KEY';
@@ -28,14 +37,41 @@ Never _stop(String message) {
   exit(1);
 }
 
+/// The customer's car from the command line, or asked for. Null for none.
+BuyerCar? _car(String? typed) {
+  const cars = builtInCars;
+  if (typed != null) {
+    try {
+      return BuyerCar.find(typed, cars);
+    } on FormatException catch (e) {
+      _stop('${e.message} No key was made.');
+    }
+  }
+  if (!stdin.hasTerminal) return null;
+  stdout.writeln('Cars: ${cars.map((c) => c.label).join(', ')}');
+  while (true) {
+    stdout.write('Car, year and colour (or just Enter for no car): ');
+    final line = stdin.readLineSync()?.trim() ?? '';
+    if (line.isEmpty) return null;
+    try {
+      return BuyerCar.find(line, cars);
+    } on FormatException catch (e) {
+      stdout.writeln(e.message);
+    }
+  }
+}
+
 Future<void> main(List<String> args) async {
   final folder = '${Platform.environment['HOME']}/car_launcher_keys';
   final private = File('$folder/licence_private.json');
   final public = File('$folder/licence_public.json');
-  if (args.length != 1) {
-    _stop('Use: dart run tool/licence_key.dart <unit code>');
+  if (args.isEmpty || args.length > 2) {
+    _stop(
+      'Use: dart run tool/licence_key.dart <unit code> '
+      '"Toyota Aqua 2012 white"',
+    );
   }
-  if (args.single == '--setup') {
+  if (args.first == '--setup') {
     for (final f in [private, public]) {
       if (f.existsSync()) {
         _stop('${f.path} is already there. Nothing was changed.');
@@ -56,19 +92,21 @@ Future<void> main(List<String> args) async {
   if (!private.existsSync()) {
     _stop('No keys yet. First run: dart run tool/licence_key.dart --setup');
   }
-  final code = cleanCode(args.single);
+  final code = cleanCode(args.first);
   if (!isUnitCode(code)) {
     _stop(
-      '"${args.single}" isn\'t a unit code. It has 8 characters, like '
+      '"${args.first}" isn\'t a unit code. It has 8 characters, like '
       '${groupCode(unitCodeFor('example'))}. Ask the customer to check it.',
     );
   }
+  final car = _car(args.length == 2 ? args[1] : null);
   final secret =
       (jsonDecode(private.readAsStringSync()) as Map)[_privateField] as String;
   final key = groupCode(await licenceKeyFor(code, secret));
   final file = File('$folder/sold/${groupCode(code)}.txt');
   file.parent.createSync(recursive: true);
-  file.writeAsStringSync('$key\n');
-  stdout.writeln(key);
+  final text = LicenceFile(key, car).write();
+  file.writeAsStringSync(text);
+  stdout.write(text);
   stdout.writeln('Saved as ${file.path}: send the customer that file.');
 }

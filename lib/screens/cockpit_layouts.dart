@@ -1299,8 +1299,12 @@ class _Car extends StatelessWidget {
   /// Draws light on the floor under it.
   final bool floor;
 
+  // Changed in Settings while the home screen stays underneath it.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: AppSettings.instance, builder: _build);
+
+  Widget _build(BuildContext context, Widget? _) {
     final s = AppSettings.instance;
     if (!s.hasCarPicture) {
       return Center(
@@ -2427,7 +2431,7 @@ class _CarCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppSettings.instance;
     final look = _Look.of(context);
-    final paint = s.carImagePath == null ? aquaPaint(s.carPhoto)?.label : null;
+    final paint = s.carImagePath == null ? s.carPaint?.label : null;
     final second = paint ?? s.carPlate;
     String saved(String address) => address.isEmpty ? 'Tap to set' : address;
     return DecoratedBox(

@@ -67,7 +67,7 @@ void main() {
     for (final p in aquaPaints) {
       expect(
         find.descendant(
-          of: find.byType(AquaPaintPicker),
+          of: find.byType(CarPaintPicker),
           matching: find.text(p.label),
         ),
         findsOneWidget,
@@ -127,7 +127,7 @@ void main() {
 
   testWidgets('the page has no second colour picker', (t) async {
     await show(t, {'carPhoto': 'grey'});
-    expect(find.byType(AquaPaintPicker), findsNothing);
+    expect(find.byType(CarPaintPicker), findsNothing);
   });
 
   // An overflow fails the test by itself.
@@ -148,7 +148,7 @@ void main() {
       );
       for (final p in aquaPaints) {
         final tile = find.descendant(
-          of: find.byType(AquaPaintPicker),
+          of: find.byType(CarPaintPicker),
           matching: find.widgetWithText(InkWell, p.label),
         );
         await t.ensureVisible(tile);

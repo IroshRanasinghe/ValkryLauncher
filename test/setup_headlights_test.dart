@@ -2,6 +2,7 @@
 import 'package:car_launcher/screens/setup_screen.dart';
 import 'package:car_launcher/services/settings.dart';
 import 'package:car_launcher/services/setup_status.dart';
+import 'package:car_launcher/widgets/car_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -102,7 +103,7 @@ void main() {
     await open(t, follows: true);
     await t.tap(find.text('Lights are off'));
     await t.pump();
-    await t.tap(find.text('Pick your car'));
+    await t.tap(find.text('Add your car'));
     await t.pump(const Duration(seconds: 3));
     await t.pumpAndSettle();
     await t.tap(find.text('Set up headlights'));
@@ -111,13 +112,36 @@ void main() {
   });
 
   testWidgets('skipped steps are marked and stay open', (t) async {
-    await open(t, follows: true, prefs: {});
-    await t.tap(find.text('Skip for now')); // the car step
+    await open(
+      t,
+      follows: true,
+      prefs: {
+        'setupSkipped': ['headlights'],
+      },
+    );
+    expect(find.text('Not in the car'), findsOneWidget);
+    await t.tap(find.text('Add your car'));
     await t.pumpAndSettle();
     expect(find.text('Skipped'), findsOneWidget);
-    expect(find.text('Not in the car'), findsOneWidget);
     await shot(t, 'setup_skipped');
-    expect(SetupStatus.instance.remaining, 2);
+    expect(SetupStatus.instance.remaining, 1);
+  });
+
+  testWidgets('setup is finished without a car', (t) async {
+    await open(t, follows: true, prefs: {});
+    expect(find.text('Step 4 of 4'), findsOneWidget);
+    await answer(t, 4);
+    expect(SetupStatus.instance.allDone, isTrue);
+    expect(SetupStatus.instance.isDone(SetupStep.car), isFalse);
+    expect(find.text('4 of 4 done'), findsOneWidget);
+    expect(find.text('Start driving'), findsOneWidget);
+    expect(AppSettings.instance.hasCarPicture, isFalse);
+    expect(find.byType(CarView), findsNothing); // no Aqua nobody chose
+  });
+
+  testWidgets('the headlight step shows the chosen car', (t) async {
+    await open(t, follows: true, prefs: {'carPhoto': 'red'});
+    expect(t.widget<CarView>(find.byType(CarView)).example?.name, 'red');
   });
 
   // Common head unit shapes: nothing may overflow.

@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'car_list.dart';
 import 'car_wheels.dart';
 import 'licence.dart';
 import 'package:flutter/material.dart';
@@ -1493,12 +1495,74 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The built-in Toyota Aqua photo, by paint name (see `aquaPaints`), or
-  /// null when not chosen.
+  /// The paint of the built-in car (see [carId]), by name, or null when no
+  /// built-in car is chosen.
   String? get carPhoto => _prefs.getString('carPhoto');
   set carPhoto(String? v) {
     v == null ? _prefs.remove('carPhoto') : _prefs.setString('carPhoto', v);
     notifyListeners();
+  }
+
+  /// Which built-in car (see `builtInCars`); null is the Toyota Aqua, the
+  /// only one there was at first.
+  String? get carId => _prefs.getString('carId');
+  set carId(String? v) {
+    v == null ? _prefs.remove('carId') : _prefs.setString('carId', v);
+    notifyListeners();
+  }
+
+  /// The built-in car to draw, or the one from a car file; null for none.
+  CarPaint? get carPaint =>
+      carId == fileCarId ? _fileCarPaint() : builtInPaint(carId, carPhoto);
+
+  /// The folder a car file was unpacked into (see [useCarFile]).
+  String? get carFile => _prefs.getString('carFile');
+
+  String? _readFolder;
+  CarPaint? _readPaint;
+
+  CarPaint? _fileCarPaint() {
+    final folder = carFile;
+    if (folder == null || carPhoto == null) return null;
+    if (folder != _readFolder) {
+      _readFolder = folder;
+      _readPaint = null;
+      try {
+        final text = File('$folder/car.txt').readAsStringSync();
+        final car = fileCar(folder, text);
+        if (car != null) _readPaint = paintsOf(car).firstOrNull;
+      } on FileSystemException {
+        // Deleted: no car.
+      }
+    }
+    return _readPaint;
+  }
+
+  /// Shows the car from the car file unpacked into [folder]. Returns it, or
+  /// null when the folder holds no car. Fills in the car's name and year if
+  /// none was typed.
+  CarPaint? useCarFile(String folder) {
+    final text = File('$folder/car.txt').readAsStringSync();
+    final car = fileCar(folder, text);
+    final paint = car == null ? null : paintsOf(car).firstOrNull;
+    if (car == null || paint == null) return null;
+    _prefs.setString('carFile', folder);
+    _readFolder = null;
+    if (carName.isEmpty) {
+      carBrand = car.brand;
+      carModelName = car.model;
+      if (carYear.isEmpty && car.from != 0) carYear = '${car.from}';
+    }
+    carImagePath = null;
+    useCarPaint(paint);
+    return paint;
+  }
+
+  /// Shows built-in car [paint], and makes the accent its colour.
+  void useCarPaint(CarPaint paint) {
+    _prefs.setString('carId', paint.car.id);
+    _prefs.setInt('carColor', paint.color.toARGB32());
+    carPhoto = paint.name;
   }
 
   /// A car picture is chosen.
@@ -1515,9 +1579,9 @@ class AppSettings extends ChangeNotifier {
   /// The side of the built-in car to show: the chosen one, or the right side
   /// while the paint has no picture of it.
   CarSide get carSide {
-    final paint = aquaPaint(carPhoto);
+    final paint = carPaint;
     final angle = paint != null && paint.turns
-        ? AquaPaint.nearestStep(carAngle)
+        ? CarPaint.nearestStep(carAngle)
         : carAngle;
     return (paint?.sides ?? const <CarSide>[]).firstWhere(
       (v) => v.angle == angle,
@@ -1528,8 +1592,8 @@ class AppSettings extends ChangeNotifier {
   /// The angle to show instead of [carSide] when the driver stopped the car
   /// between two sides; null at a side, or while the paint has no picture.
   int? get carTurn {
-    final angle = AquaPaint.nearestStep(carAngle);
-    return aquaPaint(carPhoto)?.turnImage(angle) == null ? null : angle;
+    final angle = CarPaint.nearestStep(carAngle);
+    return carPaint?.turnImage(angle) == null ? null : angle;
   }
 
   /// Mirror the own photo so the car faces left like the built-in ones.

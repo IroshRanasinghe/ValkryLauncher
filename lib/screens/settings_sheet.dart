@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../services/car_list.dart';
 import '../services/extra_bridge.dart';
 import '../services/settings.dart';
 import '../widgets/car_view.dart';
@@ -27,6 +29,23 @@ Future<void> chooseCarPhoto(BuildContext context) async {
   if (path == null) return;
   AppSettings.instance.carImagePath = path;
   if (context.mounted) await SetWheelsPage.open(context);
+}
+
+/// Lets the driver open the 3D car file the seller sent, and shows that car.
+Future<void> openCarFile(BuildContext context) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  String? message;
+  try {
+    final folder = await Extra.openCarFile();
+    if (folder == null) return;
+    final paint = AppSettings.instance.useCarFile(folder);
+    message = paint == null
+        ? 'That is not a car file.'
+        : '${paint.car.name} is ready. Use the arrows on the car to turn it.';
+  } on PlatformException catch (e) {
+    message = e.message ?? 'That file could not be opened.';
+  }
+  messenger?.showSnackBar(SnackBar(content: Text(message)));
 }
 
 /// Asks first, then goes back to the built-in picture.
@@ -60,6 +79,9 @@ Future<void> removeCarPhoto(BuildContext context) async {
   await Extra.deleteFile(path);
 }
 
+/// The built-in car the seller set up (from the licence file), with a way to
+/// take it off. Built-in cars aren't offered to pick: buyers add their own.
+/// Shows nothing while there is none.
 class CarModelPicker extends StatelessWidget {
   const CarModelPicker({super.key});
 
@@ -68,34 +90,30 @@ class CarModelPicker extends StatelessWidget {
     final s = AppSettings.instance;
     return ListenableBuilder(
       listenable: s,
-      builder: (context, _) => Wrap(
-        spacing: 8,
-        children: [
-          ChoiceChip(
-            label: const Text('No picture'),
-            selected: s.carPhoto == null,
-            onSelected: (_) => s.carPhoto = null,
-          ),
-          ChoiceChip(
-            label: const Text('Toyota Aqua photo'),
-            selected: s.carPhoto != null,
-            onSelected: (_) {
-              if (s.carPhoto != null) return;
-              const first = 'blue';
-              s.carColor = aquaPaint(first)!.color;
-              s.carPhoto = first;
+      builder: (context, _) {
+        if (s.carPaint == null) return const SizedBox.shrink();
+        // Its name is already shown with the car.
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            icon: const Icon(Icons.close_rounded),
+            label: const Text('Remove car'),
+            onPressed: () {
+              final folder = s.carId == fileCarId ? s.carFile : null;
+              s.carPhoto = null;
+              if (folder != null) Extra.deleteCarFolder(folder);
             },
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
 
-/// Paint choice for the built-in Aqua photo, by name; also sets the car
-/// colour the accent follows.
-class AquaPaintPicker extends StatelessWidget {
-  const AquaPaintPicker({super.key, this.height});
+/// Paint choice for the built-in car, by name; also sets the car colour the
+/// accent follows.
+class CarPaintPicker extends StatelessWidget {
+  const CarPaintPicker({super.key, this.height});
 
   /// Stretch the colours to fill this height when there is room to spare.
   final double? height;
@@ -106,34 +124,34 @@ class AquaPaintPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppSettings.instance;
     return LayoutBuilder(
-      builder: (context, box) {
-        final across = (box.maxWidth / 200).floor().clamp(1, 4);
-        final width = (box.maxWidth - _gap * (across - 1)) / across - 0.01;
-        final rows = (aquaPaints.length / across).ceil();
-        final room = ((height ?? 0) - _gap * (rows - 1)) / rows;
-        return ListenableBuilder(
-          listenable: s,
-          builder: (context, _) => Wrap(
+      builder: (context, box) => ListenableBuilder(
+        listenable: s,
+        builder: (context, _) {
+          final paints = paintsOf(s.carPaint?.car ?? toyotaAqua);
+          // A car file's car comes in one colour, as in its pictures.
+          if (paints.length < 2) return const SizedBox.shrink();
+          final across = (box.maxWidth / 200).floor().clamp(1, 4);
+          final width = (box.maxWidth - _gap * (across - 1)) / across - 0.01;
+          final rows = (paints.length / across).ceil();
+          final room = ((height ?? 0) - _gap * (rows - 1)) / rows;
+          return Wrap(
             spacing: _gap,
             runSpacing: _gap,
             children: [
-              for (final p in aquaPaints)
+              for (final p in paints)
                 SizedBox(
                   width: width,
                   height: room.clamp(52, 72),
                   child: _PaintTile(
                     paint: p,
-                    selected: s.carPhoto == p.name,
-                    onTap: () {
-                      s.carColor = p.color;
-                      s.carPhoto = p.name;
-                    },
+                    selected: s.carPaint == p,
+                    onTap: () => s.useCarPaint(p),
                   ),
                 ),
             ],
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -145,7 +163,7 @@ class _PaintTile extends StatelessWidget {
     required this.onTap,
   });
 
-  final AquaPaint paint;
+  final CarPaint paint;
   final bool selected;
   final VoidCallback onTap;
 

@@ -1,6 +1,7 @@
 // Setup wizard: the driver's own car photo on the car step.
 import 'dart:io';
 
+import 'package:car_launcher/services/car_list.dart';
 import 'package:car_launcher/screens/set_wheels_page.dart';
 import 'package:car_launcher/screens/setup_screen.dart';
 import 'package:car_launcher/services/settings.dart';
@@ -50,6 +51,10 @@ void main() {
       const MaterialApp(debugShowCheckedModeBanner: false, home: SetupScreen()),
     );
     await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Add your car').first);
+    await t.pump();
+    await t.tap(find.text('Add your car').first);
+    await t.pumpAndSettle();
   }
 
   Future<void> press(WidgetTester t, String label) async {
@@ -69,7 +74,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Change photo'), findsOneWidget);
     expect(find.text('Use my own photo'), findsNothing);
-    expect(find.text('Toyota Aqua photo'), findsNothing);
+    expect(find.text('Remove car'), findsNothing);
   });
 
   testWidgets('cancelling the photo picker changes nothing', (t) async {
@@ -77,7 +82,9 @@ void main() {
     await press(t, 'Use my own photo');
     expect(AppSettings.instance.carImagePath, isNull);
     expect(find.byType(SetWheelsPage), findsNothing);
-    expect(find.text('Toyota Aqua photo'), findsOneWidget);
+    // Built-in cars aren't offered: buyers add their own.
+    expect(find.text(toyotaAqua.name), findsNothing);
+    expect(find.text('No picture'), findsNothing);
   });
 
   testWidgets('removing asks first, then the Aqua is back', (t) async {
@@ -93,6 +100,34 @@ void main() {
     expect(AppSettings.instance.carPhoto, 'blue');
     expect(deleted, [photo]);
     expect(find.text('Use my own photo'), findsOneWidget);
+  });
+
+  testWidgets('no car yet: brand, model and name are not asked', (t) async {
+    await open(t);
+    expect(find.text('About you and your car'), findsNothing);
+  });
+
+  testWidgets('with their own photo: brand, model and name can be added', (
+    t,
+  ) async {
+    await open(t, prefs: {'carImagePath': photo});
+    expect(find.text('About you and your car'), findsOneWidget);
+    expect(find.text('Add brand'), findsOneWidget);
+    for (final (button, typed) in const [
+      ('Add model', 'Vitz'),
+      ('Add your name', 'Kasun'),
+    ]) {
+      await t.ensureVisible(find.text(button));
+      await t.tap(find.text(button));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField), typed);
+      await t.tap(find.text('Save'));
+      await t.pumpAndSettle();
+      expect(find.text(typed), findsOneWidget, reason: 'shown on its button');
+    }
+    final s = AppSettings.instance;
+    expect(s.carModelName, 'Vitz');
+    expect(s.userName, 'Kasun');
   });
 
   // Common head unit shapes: an overflow fails the test by itself.

@@ -103,7 +103,7 @@ class _CarPanel extends StatelessWidget {
     final s = AppSettings.instance;
     final night = Theme.of(context).brightness == Brightness.dark;
     // Only the built-in car can be turned and painted.
-    final paint = s.carImagePath == null ? aquaPaint(s.carPhoto) : null;
+    final paint = s.carImagePath == null ? s.carPaint : null;
     final name = _OneLine(
       s.carName.isEmpty ? 'Your car' : s.carName,
       const TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
@@ -259,7 +259,7 @@ class _Tiles extends StatelessWidget {
             icon: Icons.sell_outlined,
             label: 'Brand',
             value: s.carBrand,
-            onTap: () => _editBrand(context),
+            onTap: () => editCarBrand(context),
           ),
           _Tile(
             icon: Icons.directions_car_rounded,
@@ -362,7 +362,8 @@ class _Tile extends StatelessWidget {
   }
 }
 
-Future<void> _editBrand(BuildContext context) async {
+/// Lets the driver pick their car's brand from a list, or type another.
+Future<void> editCarBrand(BuildContext context) async {
   final s = AppSettings.instance;
   final picked = await SettingsPills<String>(
     values: [

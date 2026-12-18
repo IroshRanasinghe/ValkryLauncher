@@ -4,14 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../services/drive_tracker.dart';
-import '../services/headlights.dart' show findLightSignal;
+import '../services/headlights.dart' show Headlights, findLightSignal;
 import '../services/native_bridge.dart';
 import '../services/sense_bridge.dart';
 import '../services/settings.dart';
 import '../services/setup_status.dart';
 import '../widgets/car_view.dart';
 import '../widgets/dash_card.dart';
+import 'car_profile_card.dart' show editCarBrand;
 import 'set_wheels_page.dart';
+import 'settings_screen.dart' show askText;
 import 'settings_sheet.dart';
 
 const _done = Color(0xFF3DDC84);
@@ -24,8 +26,8 @@ const _background = LinearGradient(
   colors: [Color(0xFF12171F), Color(0xFF0D1017)],
 );
 
-/// First-run setup: default home, location, now-playing access, car + theme,
-/// headlights.
+/// First-run setup: default home, location, now-playing access, headlights,
+/// and the car, which is optional.
 /// Steps finished in Android settings are picked up when the user comes back.
 class SetupScreen extends StatefulWidget {
   const SetupScreen({super.key});
@@ -84,9 +86,8 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
   }
 
   void _next() {
-    final after = SetupStep.values
-        .skip(_step.index + 1)
-        .where((s) => !_status.isDone(s))
+    final after = SetupStep.required
+        .where((s) => s.index > _step.index && !_status.isDone(s))
         .firstOrNull;
     final open = after ?? _status.firstOpen;
     if (open == null || open == _step) {
@@ -219,7 +220,9 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
         Row(
           children: [
             Text(
-              'Step ${_step.index + 1} of ${SetupStep.values.length}',
+              _step.optional
+                  ? 'Optional'
+                  : 'Step ${_step.index + 1} of ${SetupStep.required.length}',
               style: t.labelMedium?.copyWith(
                 color: accent,
                 fontWeight: FontWeight.w600,
@@ -251,7 +254,7 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
                       if (_status.lightsKnown) ...[
                         const SizedBox(height: 14),
                         Text(
-                          'Try it: this car lights up with your headlights.',
+                          'Try it: this lights up with your headlights.',
                           style: t.bodyMedium?.copyWith(color: muted),
                         ),
                         const SizedBox(height: 8),
@@ -306,7 +309,9 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
 
   void _skip() {
     _status.skip(_step);
-    final after = SetupStep.values.skip(_step.index + 1).firstOrNull;
+    final after = SetupStep.required
+        .where((s) => s.index > _step.index)
+        .firstOrNull;
     if (after == null) {
       _close();
     } else {
@@ -358,8 +363,10 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
       onAction: NativeBridge.openNotificationAccess,
     ),
     SetupStep.car => _Page(
-      title: 'Pick your car',
-      body: 'Choose the car and colour shown on your home screen.',
+      title: 'Add your car',
+      body:
+          'Show your car on the home screen. You can also do this later in '
+          'Settings.',
       detail: const _CarPicker(),
       action: 'Looks good',
       onAction: () {
@@ -464,8 +471,8 @@ class _StepList extends StatelessWidget {
     SetupStep.home: ('Set as default', 'Opens when the car starts'),
     SetupStep.location: ('Turn on GPS', 'Speed, trip and weather'),
     SetupStep.music: ('Allow now playing', 'Music on your home screen'),
-    SetupStep.car: ('Pick your car', 'Model, colour and theme'),
     SetupStep.headlights: ('Set up headlights', 'Goes dark with your lights'),
+    SetupStep.car: ('Add your car', 'Optional'),
   };
 
   @override
@@ -473,7 +480,7 @@ class _StepList extends StatelessWidget {
     final status = SetupStatus.instance;
     final t = Theme.of(context).textTheme;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    final total = SetupStep.values.length;
+    final total = SetupStep.required.length;
     final doneCount = total - status.remaining;
     return DashCard(
       padding: 14,
@@ -732,22 +739,80 @@ class _LightsProgress extends StatelessWidget {
   }
 }
 
-/// The built-in car with its lamps on or off; null follows the real ones.
+/// The driver's car with its lamps on or off; null follows the real ones. An
+/// own photo, or a built-in car whose lamps aren't measured, has no lamps we
+/// could light, so then it's the low beam sign from the dashboard.
 class _ExampleCar extends StatelessWidget {
   const _ExampleCar({this.lights});
 
   final bool? lights;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 320,
-    child: CarView(
-      color: AppSettings.instance.carColor,
-      night: true,
-      lights: lights,
-      example: aquaPaint(AppSettings.instance.carPhoto) ?? aquaPaint('silver'),
+  Widget build(BuildContext context) {
+    final s = AppSettings.instance;
+    final paint = s.carImagePath == null ? s.carPaint : null;
+    if (paint == null || !paint.car.lamps) {
+      return ListenableBuilder(
+        listenable: Headlights.instance,
+        builder: (_, _) =>
+            _LowBeamSign(on: lights ?? Headlights.instance.on ?? false),
+      );
+    }
+    return SizedBox(
+      width: 320,
+      child: CarView(
+        color: s.carColor,
+        night: true,
+        lights: lights,
+        example: paint,
+      ),
+    );
+  }
+}
+
+class _LowBeamSign extends StatelessWidget {
+  const _LowBeamSign({required this.on});
+
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: on ? 'Headlights on' : 'Headlights off',
+    child: CustomPaint(
+      size: const Size(150, 110),
+      painter: _LowBeamPainter(on ? _done : const Color(0xFF5A616C)),
     ),
   );
+}
+
+class _LowBeamPainter extends CustomPainter {
+  _LowBeamPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final line = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 7
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(
+      Path()
+        ..moveTo(82, 12)
+        ..quadraticBezierTo(146, 14, 146, 55)
+        ..quadraticBezierTo(146, 96, 82, 98)
+        ..quadraticBezierTo(98, 55, 82, 12),
+      line,
+    );
+    for (final y in const [18.0, 42.0, 66.0, 90.0]) {
+      canvas.drawLine(Offset(64, y), Offset(8, y + 13), line);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LowBeamPainter old) => old.color != color;
 }
 
 /// How the headlight step ended, with a way to run it again.
@@ -821,9 +886,23 @@ class _CarPicker extends StatelessWidget {
                           style: t.bodySmall,
                         ),
                         const SizedBox(height: 12),
-                        const CarModelPicker(),
-                        const SizedBox(height: 12),
-                        if (s.carPhoto != null) const AquaPaintPicker(),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.view_in_ar_rounded),
+                          label: const Text('Open car file'),
+                          onPressed: () => openCarFile(context),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'If your seller sent you a 3D car of your own '
+                          '(a .car file).',
+                          style: t.bodySmall,
+                        ),
+                        if (s.carPaint != null) ...[
+                          const SizedBox(height: 12),
+                          const CarModelPicker(),
+                          const SizedBox(height: 12),
+                          const CarPaintPicker(),
+                        ],
                       ] else
                         Wrap(
                           spacing: 8,
@@ -866,6 +945,14 @@ class _CarPicker extends StatelessWidget {
                 ),
               ],
             ),
+            // With their own car on screen, its name and theirs for the
+            // welcome screen and greetings.
+            if (s.hasCarPicture) ...[
+              const SizedBox(height: 16),
+              Text('About you and your car', style: t.titleSmall),
+              const SizedBox(height: 8),
+              const _CarDetails(),
+            ],
             const SizedBox(height: 16),
             Text('Theme', style: t.titleSmall),
             const SizedBox(height: 8),
@@ -885,6 +972,65 @@ class _CarPicker extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Brand, model and the driver's name, each a button that says what is set.
+class _CarDetails extends StatelessWidget {
+  const _CarDetails();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppSettings.instance;
+    Widget button(
+      IconData icon,
+      String what,
+      String value,
+      VoidCallback onTap,
+    ) => OutlinedButton.icon(
+      icon: Icon(value.isEmpty ? Icons.add_rounded : icon),
+      label: Text(value.isEmpty ? 'Add $what' : value),
+      onPressed: onTap,
+    );
+    // Const where it is used, so it listens itself.
+    return ListenableBuilder(
+      listenable: s,
+      builder: (context, _) => Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          button(
+            Icons.sell_outlined,
+            'brand',
+            s.carBrand,
+            () => editCarBrand(context),
+          ),
+          button(
+            Icons.directions_car_rounded,
+            'model',
+            s.carModelName,
+            () async {
+              final v = await askText(
+                context,
+                'Model',
+                s.carModelName,
+                'e.g. Aqua, Vitz, Fit, Wagon R',
+              );
+              if (v != null) s.carModelName = v;
+            },
+          ),
+          button(Icons.person_rounded, 'your name', s.userName, () async {
+            final v = await askText(
+              context,
+              'Your name',
+              s.userName,
+              'Used in "Good morning, …" and on the welcome screen',
+            );
+            if (v != null) s.userName = v;
+          }),
+        ],
       ),
     );
   }

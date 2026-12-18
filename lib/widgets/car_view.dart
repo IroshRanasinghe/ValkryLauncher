@@ -7,6 +7,8 @@ import 'package:flutter/scheduler.dart';
 
 import '../services/drive_tracker.dart';
 
+import '../services/car_list.dart';
+import '../services/car_wheels.dart';
 import '../services/headlights.dart';
 import '../services/settings.dart';
 import 'car_lamps.dart';
@@ -41,25 +43,139 @@ String viewLabel(int angle) {
   return '${a < 180 ? 'Front' : 'Rear'} ${a < 90 || a > 270 ? 'right' : 'left'}';
 }
 
-/// Paints of the built-in Toyota Aqua photo (assets/cars/aqua_photo/).
-class AquaPaint {
-  const AquaPaint(
-    this.name,
-    this.label,
-    this.color, {
-    this.hasEnds = false,
-    this.turns = false,
-    this.curve,
-  });
+/// A colour the built-in cars can be painted in. Each car lists the ones it
+/// came in (see [ListedCar.paints]).
+class PaintColour {
+  const PaintColour(this.name, this.color, {this.curve});
   final String name;
-  final String label;
   final Color color;
 
+  /// Turns a grey side photo into this paint; null for grey itself.
+  final PaintCurve? curve;
+}
+
+const paintColours = <PaintColour>[
+  PaintColour(
+    'blue',
+    Color(0xFF2F6DB5),
+    curve: PaintCurve(
+      '05111c252c333a424e637c94abc0d4e0e6',
+      '172d445768778695a4b5c8d8e5f0f8fdff',
+      '3b5c83a6c5e1f6fdfeffffffffffffffff',
+    ),
+  ),
+  PaintColour(
+    'red',
+    Color(0xFFC8283A),
+    curve: PaintCurve(
+      '3a587fa4c4e2f7fefefeffffffffffffff',
+      '030b13191e23282e394e69839db6ccdee7',
+      '05101c252d353d4450647d96adc3d6e6ee',
+    ),
+  ),
+  PaintColour(
+    'orange',
+    Color(0xFFE0703A),
+    curve: PaintCurve(
+      '416a99c0e2f7fefefeffffffffffffffff',
+      '122d475a6a7a8a98a6b7c8d8e5f0f6fafc',
+      '05111d262e353b4350647c93aac0d2dce0',
+    ),
+  ),
+  PaintColour(
+    'yellow',
+    Color(0xFFE0B83A),
+    curve: PaintCurve(
+      '3e6c9ec4e3f7feffffffffffffffffffff',
+      '2e567e9db8d0e7f7fefefeffffffffffff',
+      '05121e272e343b424d607890a7bdcfd7d7',
+    ),
+  ),
+  PaintColour(
+    'lime',
+    Color(0xFFA6C24A),
+    curve: PaintCurve(
+      '264c728fa8c0d6e9f7fdfefefefeffffff',
+      '325b87a9c6e1f5feffffffffffffffffff',
+      '071828343d464f5864768ca2b6cad8dede',
+    ),
+  ),
+  PaintColour(
+    'plum',
+    Color(0xFF6A4470),
+    curve: PaintCurve(
+      '1c324c61748697a7b8cadceaf5fcffffff',
+      '0a1b2d3a46525c677589a0b4c6d7e4eef4',
+      '203650667b8ea1b2c4d5e6f3fbfeffffff',
+    ),
+  ),
+  PaintColour(
+    'darkplum',
+    Color(0xFF3E2440),
+    curve: PaintCurve(
+      '101c2b3946525e6a788ca4b9ccddebf6fd',
+      '040e1820272e353e4a5f7a93abc2d6e6f0',
+      '121e2d3c4956636f7e92a9bed0e1eef9fe',
+    ),
+  ),
+  PaintColour(
+    'white',
+    Color(0xFFEDEDEF),
+    curve: PaintCurve(
+      '5183b2d2eafaffffffffffffffffffffff',
+      '5183b2d2eafaffffffffffffffffffffff',
+      '5183b3d3ecfaffffffffffffffffffffff',
+    ),
+  ),
+  PaintColour(
+    'silver',
+    Color(0xFFB4B6BA),
+    curve: PaintCurve(
+      '345e87a4bcd2e6f6feffffffffffffffff',
+      '366089a6bfd5eaf8feffffffffffffffff',
+      '38628cabc4daeefaffffffffffffffffff',
+    ),
+  ),
+  PaintColour('grey', Color(0xFF5E5E62)),
+  PaintColour(
+    'black',
+    Color(0xFF1E1E22),
+    curve: PaintCurve(
+      '060f18202830373e4a607b95aec4d8eaf6',
+      '060f1820272f363e4a607a94adc4d8eaf6',
+      '09101a232c333b4450668099b2c8dcecf8',
+    ),
+  ),
+];
+
+PaintColour? _colour(String name) {
+  for (final c in paintColours) {
+    if (c.name == name) return c;
+  }
+  return null;
+}
+
+/// One built-in car in one of its paints: everything needed to draw it.
+@immutable
+class CarPaint {
+  const CarPaint._(this.car, this.name, this._colour);
+
+  final ListedCar car;
+  final String name;
+  final PaintColour _colour;
+
+  /// The maker's name for the paint.
+  String get label => car.paints[name] ?? name;
+  Color get color => _colour.color;
+
+  /// Turns the grey side photo into this paint; null for grey itself.
+  PaintCurve? get curve => _colour.curve;
+
   /// Front and rear pictures exist for this paint.
-  final bool hasEnds;
+  bool get hasEnds => car.endPaints.contains(name);
 
   /// Pictures all the way round exist for this paint, so it turns smoothly.
-  final bool turns;
+  bool get turns => car.turnPaints.contains(name);
 
   /// Degrees between those pictures.
   static const turnStep = 5;
@@ -68,19 +184,25 @@ class AquaPaint {
   static int nearestStep(num angle) =>
       (angle / turnStep).round() * turnStep % 360;
 
-  /// Turns the grey side photo into this paint; null for grey itself.
-  final PaintCurve? curve;
-
   List<CarSide> get sides => [
     for (final side in CarSide.values)
       if (hasEnds || !side.isEnd) side,
   ];
 
-  /// The left side is the right side's picture, mirrored when drawn.
+  String get _folder => car.folder;
+  String get _photo => '$_folder/grey.webp';
+
+  /// A picture inside the app, or in the folder a car file was unpacked to.
+  static ImageProvider _image(String path) =>
+      path.startsWith('/') ? FileImage(File(path)) : AssetImage(path);
+
+  /// The left side is mirrored when drawn: the right side's picture, or the
+  /// car's own left side (also pointing right) when it has one.
   ImageProvider imageFor(CarSide side) {
-    if (side.isEnd) return AssetImage('$_folder/${name}_${side.name}.webp');
+    if (side.isEnd) return _image('$_folder/${name}_${side.name}.webp');
+    if (side == CarSide.left && car.left) return _image('$_folder/left.webp');
     final curve = this.curve;
-    if (curve == null) return const AssetImage(_photo);
+    if (curve == null) return _image(_photo);
     return PaintedCarImage(
       photo: _photo,
       mask: '$_folder/paint_mask.webp',
@@ -92,135 +214,60 @@ class AquaPaint {
   /// The picture of the car turned to [angle], a whole [turnStep]. Null for a
   /// paint without them, and at the four sides: those have their own photos,
   /// with lamps that light and wheels that turn.
-  AssetImage? turnImage(int angle) => !turns || angle % 90 == 0
+  ImageProvider? turnImage(int angle) => !turns || angle % 90 == 0
       ? null
-      : AssetImage('$_folder/${name}_turn/${'$angle'.padLeft(3, '0')}.webp');
+      : _image('$_folder/${name}_turn/${'$angle'.padLeft(3, '0')}.webp');
 
-  /// The small picture for [angle], any whole degree, shown while turning.
+  /// The small picture for [angle], any whole degree, shown while turning:
+  /// an asset, or a file when it starts with /.
   String moveAsset(int angle) =>
       '$_folder/${name}_move/${'$angle'.padLeft(3, '0')}.webp';
 
-  static const _folder = 'assets/cars/aqua_photo';
-  static const _photo = '$_folder/grey.webp';
+  /// Its wheels, where the driver's own photo keeps them.
+  CarWheels get wheels {
+    final w = car.wheels;
+    return CarWheels(
+      PhotoWheel(w[0], w[1], w[2]),
+      PhotoWheel(w[3], w[4], w[5]),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is CarPaint && other.car.id == car.id && other.name == name;
+
+  @override
+  int get hashCode => Object.hash(car.id, name);
+
+  @override
+  String toString() => 'CarPaint(${car.id}, $name)';
 }
 
-const aquaPaints = <AquaPaint>[
-  AquaPaint(
-    'blue',
-    'Blue metallic',
-    Color(0xFF2F6DB5),
-    curve: PaintCurve(
-      '05111c252c333a424e637c94abc0d4e0e6',
-      '172d445768778695a4b5c8d8e5f0f8fdff',
-      '3b5c83a6c5e1f6fdfeffffffffffffffff',
-    ),
-  ),
-  AquaPaint(
-    'red',
-    'Super red V',
-    Color(0xFFC8283A),
-    curve: PaintCurve(
-      '3a587fa4c4e2f7fefefeffffffffffffff',
-      '030b13191e23282e394e69839db6ccdee7',
-      '05101c252d353d4450647d96adc3d6e6ee',
-    ),
-  ),
-  AquaPaint(
-    'orange',
-    'Orange metallic',
-    Color(0xFFE0703A),
-    curve: PaintCurve(
-      '416a99c0e2f7fefefeffffffffffffffff',
-      '122d475a6a7a8a98a6b7c8d8e5f0f6fafc',
-      '05111d262e353b4350647c93aac0d2dce0',
-    ),
-  ),
-  AquaPaint(
-    'yellow',
-    'Yellow',
-    Color(0xFFE0B83A),
-    curve: PaintCurve(
-      '3e6c9ec4e3f7feffffffffffffffffffff',
-      '2e567e9db8d0e7f7fefefeffffffffffff',
-      '05121e272e343b424d607890a7bdcfd7d7',
-    ),
-  ),
-  AquaPaint(
-    'lime',
-    'Lime green metallic',
-    Color(0xFFA6C24A),
-    curve: PaintCurve(
-      '264c728fa8c0d6e9f7fdfefefefeffffff',
-      '325b87a9c6e1f5feffffffffffffffffff',
-      '071828343d464f5864768ca2b6cad8dede',
-    ),
-  ),
-  AquaPaint(
-    'plum',
-    'Purple metallic',
-    Color(0xFF6A4470),
-    curve: PaintCurve(
-      '1c324c61748697a7b8cadceaf5fcffffff',
-      '0a1b2d3a46525c677589a0b4c6d7e4eef4',
-      '203650667b8ea1b2c4d5e6f3fbfeffffff',
-    ),
-  ),
-  AquaPaint(
-    'darkplum',
-    'Dark red mica',
-    Color(0xFF3E2440),
-    curve: PaintCurve(
-      '101c2b3946525e6a788ca4b9ccddebf6fd',
-      '040e1820272e353e4a5f7a93abc2d6e6f0',
-      '121e2d3c4956636f7e92a9bed0e1eef9fe',
-    ),
-  ),
-  AquaPaint(
-    'white',
-    'Super white II',
-    Color(0xFFEDEDEF),
-    curve: PaintCurve(
-      '5183b2d2eafaffffffffffffffffffffff',
-      '5183b2d2eafaffffffffffffffffffffff',
-      '5183b3d3ecfaffffffffffffffffffffff',
-    ),
-  ),
-  AquaPaint(
-    'silver',
-    'Silver metallic',
-    Color(0xFFB4B6BA),
-    curve: PaintCurve(
-      '345e87a4bcd2e6f6feffffffffffffffff',
-      '366089a6bfd5eaf8feffffffffffffffff',
-      '38628cabc4daeefaffffffffffffffffff',
-    ),
-  ),
-  AquaPaint(
-    'grey',
-    'Gray metallic',
-    Color(0xFF5E5E62),
-    hasEnds: true,
-    turns: true,
-  ),
-  AquaPaint(
-    'black',
-    'Black mica',
-    Color(0xFF1E1E22),
-    hasEnds: true,
-    curve: PaintCurve(
-      '060f18202830373e4a607b95aec4d8eaf6',
-      '060f1820272f363e4a607a94adc4d8eaf6',
-      '09101a232c333b4450668099b2c8dcecf8',
-    ),
-  ),
+/// Every paint of [car], in the order it is offered.
+List<CarPaint> paintsOf(ListedCar car) => [
+  for (final name in car.paints.keys)
+    if (car.colour != null
+            ? PaintColour(name, Color(car.colour!))
+            : _colour(name)
+        case final c?)
+      CarPaint._(car, name, c),
 ];
 
-AquaPaint? aquaPaint(String? name) {
-  for (final p in aquaPaints) {
+/// [car]'s paint [name] (the Aqua for no car), or null when there is none.
+CarPaint? builtInPaint(String? car, String? name) {
+  final listed = listedCar(car);
+  if (listed == null || name == null) return null;
+  for (final p in paintsOf(listed)) {
     if (p.name == name) return p;
   }
   return null;
 }
+
+/// The Toyota Aqua's paints.
+List<CarPaint> get aquaPaints => paintsOf(toyotaAqua);
+
+/// The Toyota Aqua's paint [name].
+CarPaint? aquaPaint(String? name) => builtInPaint(toyotaAqua.id, name);
 
 /// The car on the home screen: your own photo, or the built-in Toyota Aqua
 /// photo in the chosen paint.
@@ -259,7 +306,7 @@ class CarView extends StatelessWidget {
   final bool? lights;
 
   /// Shows the built-in car in this paint, whatever the driver chose.
-  final AquaPaint? example;
+  final CarPaint? example;
 
   /// Loads the wheel pictures before the car first moves, so they don't blink.
   static void precacheWheels(BuildContext context) {
@@ -309,7 +356,7 @@ class CarView extends StatelessWidget {
         ),
       );
     }
-    final paint = example ?? aquaPaint(AppSettings.instance.carPhoto);
+    final paint = example ?? AppSettings.instance.carPaint;
     if (moving case (final picture, final angle)) {
       return AspectRatio(
         aspectRatio: _MovingAqua._w / _MovingAqua._h,
@@ -338,7 +385,10 @@ class CarView extends StatelessWidget {
       );
     }
     if (paint != null) {
-      final lamps = CarLamps(side: side, night: night, on: lights);
+      final car = paint.car;
+      final lamps = car.lamps
+          ? CarLamps(side: side, night: night, on: lights)
+          : null;
       final image = paint.imageFor(side);
       // One id for every view of a paint that turns smoothly: the last picture
       // then stays on screen until the next has loaded, so the car never
@@ -360,11 +410,39 @@ class CarView extends StatelessWidget {
           ),
         );
       }
+      if (motion.isStill) {
+        return Transform.flip(
+          flipX: side == CarSide.left,
+          child: _Photo(image: image, id: id, flip: false, lamps: lamps),
+        );
+      }
+      if (!car.rims) {
+        // No rim pictures: a round piece of the photo turns, as on an own
+        // photo.
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            const Positioned.fill(
+              child: CustomPaint(painter: _PhotoShadowPainter()),
+            ),
+            MovingPhoto(
+              image: image,
+              wheels: paint.wheels,
+              flip: side == CarSide.left,
+              wheelAngle: motion.wheelAngle,
+              pitch: motion.pitch,
+              lift: motion.lift,
+            ),
+          ],
+        );
+      }
       return Transform.flip(
         flipX: side == CarSide.left,
-        child: motion.isStill
-            ? _Photo(image: image, id: id, flip: false, lamps: lamps)
-            : _MovingAqua(image: image, motion: motion, lamps: lamps),
+        child: _MovingAqua(
+          image: image,
+          motion: motion,
+          lamps: lamps ?? const SizedBox.expand(),
+        ),
       );
     }
     // No picture chosen yet.
@@ -435,7 +513,8 @@ class _MovingAqua extends StatelessWidget {
   static const _rimImage = AssetImage('$_folder/wheel_rim.webp');
   static const _frontBrake = AssetImage('$_folder/wheel_brake_front.webp');
   static const _rearBrake = AssetImage('$_folder/wheel_brake_rear.webp');
-  static const _folder = AquaPaint._folder;
+  // Only the Aqua has rim pictures so far (see [ListedCar.rims]).
+  static const _folder = 'assets/cars/aqua_photo';
 
   static const _pivot = Offset(580, 381);
 
@@ -769,7 +848,11 @@ class _CarStageState extends State<CarStage>
     super.dispose();
   }
 
-  void _onSettings() => _wake();
+  void _onSettings() {
+    // A new car or picture shows at once, whoever holds the stage.
+    if (mounted) setState(() {});
+    _wake();
+  }
 
   void _onDemo() {
     if (CarStage.demoStart.value == null) {

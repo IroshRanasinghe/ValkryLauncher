@@ -68,9 +68,9 @@ class _CarTurnerState extends State<CarTurner>
   static const _runOn = Duration(milliseconds: 700);
 
   List<CarSide> get _sides =>
-      aquaPaint(_settings.carPhoto)?.sides ?? const [CarSide.right];
+      _settings.carPaint?.sides ?? const [CarSide.right];
 
-  bool get _smooth => aquaPaint(_settings.carPhoto)?.turns ?? false;
+  bool get _smooth => _settings.carPaint?.turns ?? false;
 
   @override
   void initState() {
@@ -102,10 +102,13 @@ class _CarTurnerState extends State<CarTurner>
 
   /// Loads every side, so the car doesn't turn into an empty space.
   void _load() {
-    final paint = aquaPaint(_settings.carPhoto);
-    if (paint == null || paint.name == _cached) return;
+    final paint = _settings.carPaint;
+    // Two car files both call their paint 'car': the folder tells them apart.
+    if (paint == null) return;
+    final key = '${paint.car.folder}/${paint.name}';
+    if (key == _cached) return;
     _dropPictures();
-    _cached = paint.name;
+    _cached = key;
     for (final side in paint.sides) {
       precacheImage(paint.imageFor(side), context);
     }
@@ -130,14 +133,14 @@ class _CarTurnerState extends State<CarTurner>
         ..duration = _runOn
         ..forward(from: 0);
     }
-    final stop = AquaPaint.nearestStep(angle);
+    final stop = CarPaint.nearestStep(angle);
     _settings.carAngle = stop;
     _sharpen(stop);
   }
 
   /// Has the sharp picture ready by the time the car stops at [angle].
   Future<void> _sharpen(int angle) async {
-    final image = aquaPaint(_settings.carPhoto)?.turnImage(angle);
+    final image = _settings.carPaint?.turnImage(angle);
     if (image == null) {
       _sharpening = false; // a side: loaded from the start
       return;
@@ -158,7 +161,7 @@ class _CarTurnerState extends State<CarTurner>
       _angle = _spinFrom + (_spinTo - _spinFrom) * t;
       if (_turning.value == 1) {
         _spinning = false;
-        _angle = AquaPaint.nearestStep(_spinTo).toDouble();
+        _angle = CarPaint.nearestStep(_spinTo).toDouble();
       }
     });
   }
@@ -181,13 +184,13 @@ class _CarTurnerState extends State<CarTurner>
     _held = false;
     final onward = _degrees(speed) * _runOn.inMilliseconds / 1000 / 2;
     final end = _angle + onward.clamp(-180, 180);
-    _spin((end / AquaPaint.turnStep).round() * AquaPaint.turnStep.toDouble());
+    _spin((end / CarPaint.turnStep).round() * CarPaint.turnStep.toDouble());
   }
 
   /// To the next side in this [direction].
   void _arrow(int direction) {
     if (!_smooth) return _turn(direction);
-    final from = AquaPaint.nearestStep(_settings.carAngle);
+    final from = CarPaint.nearestStep(_settings.carAngle);
     final side = direction > 0
         ? (from ~/ 90 + 1) * 90
         : ((from / 90).ceil() - 1) * 90;
@@ -249,7 +252,7 @@ class _CarTurnerState extends State<CarTurner>
 
   /// The car at the angle it has turned to.
   Widget _turned() {
-    final angle = AquaPaint.nearestStep(_angle);
+    final angle = CarPaint.nearestStep(_angle);
     _pictures?.angle = _angle;
     final moving = _held || _spinning || _sharpening;
     final picture = moving ? _pictures?.nearest : null;
@@ -269,7 +272,7 @@ class _CarTurnerState extends State<CarTurner>
     builder: (context, _) {
       final side = _settings.carSide;
       final label = _smooth
-          ? viewLabel(AquaPaint.nearestStep(_angle))
+          ? viewLabel(CarPaint.nearestStep(_angle))
           : side.label;
       final from = _from;
       final t = _curve.value;

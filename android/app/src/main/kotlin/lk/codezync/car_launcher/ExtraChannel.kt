@@ -322,6 +322,41 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
                 }
             }
 
+            // A 3D car file from the seller (a zip made by tool/car_turn/any_car.py):
+            // unpacked into its own folder; the folder of the one before is deleted.
+            "openCarFile" -> {
+                val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                startForResult(i) { code, data ->
+                    val uri = data?.data
+                    if (code != Activity.RESULT_OK || uri == null) return@startForResult result.success(null)
+                    io.execute {
+                        val dir = File(activity.filesDir, "car3d_${System.currentTimeMillis()}")
+                        val error = try {
+                            unpackCar(uri, dir)
+                        } catch (e: Exception) {
+                            "That file could not be opened."
+                        }
+                        if (error != null) dir.deleteRecursively()
+                        else activity.filesDir.listFiles()
+                            ?.filter { it.isDirectory && it.name.startsWith("car3d_") && it != dir }
+                            ?.forEach { it.deleteRecursively() }
+                        main.post {
+                            if (error == null) result.success(dir.absolutePath)
+                            else result.error("car_file", error, null)
+                        }
+                    }
+                }
+            }
+            "deleteCarFolder" -> {
+                // Only a folder a car file was unpacked into.
+                val f = File(call.argument<String>("path")!!)
+                result.success(
+                    f.parentFile == activity.filesDir && f.name.startsWith("car3d_") &&
+                        f.deleteRecursively()
+                )
+            }
+
             // Screen brightness (needs "modify system settings")
             "canWriteSettings" -> result.success(android.provider.Settings.System.canWrite(activity))
             "openWriteSettings" -> {
@@ -420,5 +455,41 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
             }
         }
         return out
+    }
+
+    /** Unpacks the car file at [uri] into [dir]; returns what is wrong with it, or null. */
+    private fun unpackCar(uri: android.net.Uri, dir: File): String? {
+        dir.mkdirs()
+        val root = dir.canonicalPath + File.separator
+        var total = 0L
+        var count = 0
+        activity.contentResolver.openInputStream(uri)!!.use { raw ->
+            java.util.zip.ZipInputStream(raw.buffered()).use { zip ->
+                while (true) {
+                    val e = zip.nextEntry ?: break
+                    if (++count > 2000) return "That file is too big to be a car file."
+                    val f = File(dir, e.name)
+                    // Nothing may land outside the folder.
+                    if (!f.canonicalPath.startsWith(root)) return "That is not a car file."
+                    if (e.isDirectory) { f.mkdirs(); continue }
+                    f.parentFile?.mkdirs()
+                    f.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = zip.read(buf)
+                            if (n < 0) break
+                            total += n
+                            if (total > 100_000_000) return "That file is too big to be a car file."
+                            out.write(buf, 0, n)
+                        }
+                    }
+                }
+            }
+        }
+        val info = File(dir, "car.txt")
+        if (!info.exists() || !info.readText().startsWith("Car Launcher 3D car")) {
+            return "That is not a car file. Car files end in .car"
+        }
+        return null
     }
 }

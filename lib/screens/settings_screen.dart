@@ -1547,13 +1547,32 @@ class _CarPageState extends State<_CarPage> {
               ],
             ),
           ),
-          if (s.carImagePath == null) ...[
+          SettingsRow(
+            title: '3D car file',
+            subtitle:
+                'Your seller can make your own car that turns all the way '
+                'round. Open the .car file they send you.',
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.all(16),
+                ),
+                icon: const Icon(Icons.view_in_ar_rounded),
+                label: const Text(
+                  'Open car file',
+                  style: TextStyle(fontSize: 17),
+                ),
+                onPressed: () => openCarFile(context),
+              ),
+            ),
+          ),
+          if (s.carImagePath == null && s.carPaint != null) ...[
             SettingsRow(
-              title: 'Or a built-in picture',
-              subtitle: s.carPhoto == null
-                  ? 'Shown when you haven\'t added your own photo'
-                  : 'Use the car at the top to change its colour or turn it. '
-                        'The home screen keeps the view you stop on.',
+              title: 'Set up for you',
+              subtitle:
+                  'Use the car at the top to change its colour or turn it. '
+                  'The home screen keeps the view you stop on.',
               child: const CarModelPicker(),
             ),
           ],
