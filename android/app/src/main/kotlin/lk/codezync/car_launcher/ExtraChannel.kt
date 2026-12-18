@@ -9,6 +9,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.provider.MediaStore
 import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -33,6 +34,16 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
 
     init {
         AudioFx.init(activity)
+        EventChannel(messenger, "car_launcher/unitLog")
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                    UnitReport.live = { events.success(it) }
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    UnitReport.live = null
+                }
+            })
         channel.setMethodCallHandler { call, result ->
             try {
                 handle(call, result)
@@ -215,6 +226,19 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
                     false
                 }
                 result.success(!key.isNullOrBlank() && services)
+            }
+            // Settings → Help → Head unit log
+            "unitHeard" -> result.success(UnitReport.heard(activity))
+            "unitClear" -> {
+                UnitReport.clear(activity)
+                result.success(true)
+            }
+            "unitNote" -> {
+                UnitReport.note(activity, call.argument<String>("text") ?: "")
+                result.success(true)
+            }
+            "unitCameraTest" -> requestPermissions(arrayOf(Manifest.permission.CAMERA)) {
+                UnitReport.testCameras(activity) { result.success(true) }
             }
             "unitReport" -> io.execute {
                 val text = try { UnitReport.text(activity) } catch (e: Exception) { "unreadable: $e" }

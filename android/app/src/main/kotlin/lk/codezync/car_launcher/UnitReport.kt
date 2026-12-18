@@ -46,7 +46,8 @@ object UnitReport {
         RegexOption.IGNORE_CASE,
     )
 
-    private const val KEEP = 40
+    private const val KEEP = 100
+    private const val TAG = "UnitReport"
     private fun prefs(c: Context) = c.getSharedPreferences("unitReport", Context.MODE_PRIVATE)
 
     // ---- What arrived lately ---------------------------------------------------
@@ -88,12 +89,100 @@ object UnitReport {
             keyCode in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z ||
             keyCode in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9
 
+    /** Gets each new line while the head unit log screen is open. Main thread. */
+    var live: ((String) -> Unit)? = null
+
+    /** Also in Android's log: `adb logcat -s UnitReport`. */
     @Synchronized
-    private fun note(context: Context, what: String) {
+    fun note(context: Context, what: String) {
+        android.util.Log.i(TAG, what)
         val p = prefs(context)
         val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date())
-        val lines = add(p.getString("heard", "").orEmpty().lines().filter { it.isNotEmpty() }, time, what)
+        val lines = add(heard(context), time, what)
         p.edit().putString("heard", lines.joinToString("\n")).apply()
+        val line = lines.last()
+        main.post { live?.invoke(line) }
+    }
+
+    private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
+    /** Oldest first. */
+    fun heard(context: Context): List<String> =
+        prefs(context).getString("heard", "").orEmpty().lines().filter { it.isNotEmpty() }
+
+    fun clear(context: Context) {
+        prefs(context).edit().remove("heard").apply()
+    }
+
+    // ---- Opening each camera -----------------------------------------------------
+
+    /**
+     * Opens each camera Android lists, one after the other, and notes what
+     * happened: opened, or why not (in use by the unit's own camera app,
+     * turned off, no permission...). Each is closed again at once. Main thread.
+     */
+    fun testCameras(context: Context, done: () -> Unit) {
+        val cm = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        val ids = try {
+            cm.cameraIdList.toList()
+        } catch (e: Exception) {
+            note(context, "camera list unreadable: $e")
+            return done()
+        }
+        note(context, "camera test: Android lists ${ids.size} camera(s)${if (ids.isEmpty()) "" else ": " + ids.joinToString()}")
+        fun next(i: Int) {
+            if (i >= ids.size) return done()
+            val id = ids[i]
+            var finished = false
+            fun result(what: String) {
+                if (finished) return
+                finished = true
+                note(context, "camera $id: $what")
+                main.post { next(i + 1) }
+            }
+            main.postDelayed({ result("no answer in 5 s") }, 5000)
+            try {
+                cm.openCamera(id, object : android.hardware.camera2.CameraDevice.StateCallback() {
+                    override fun onOpened(camera: android.hardware.camera2.CameraDevice) {
+                        camera.close()
+                        result("opened fine")
+                    }
+                    override fun onDisconnected(camera: android.hardware.camera2.CameraDevice) {
+                        camera.close()
+                        result("taken away at once (another app has it)")
+                    }
+                    override fun onError(camera: android.hardware.camera2.CameraDevice, error: Int) {
+                        camera.close()
+                        result("error ${cameraError(error)}")
+                    }
+                }, main)
+            } catch (e: SecurityException) {
+                result("no camera permission")
+            } catch (e: android.hardware.camera2.CameraAccessException) {
+                result("refused: ${accessReason(e.reason)}")
+            } catch (e: Exception) {
+                result("failed: $e")
+            }
+        }
+        next(0)
+    }
+
+    private fun cameraError(e: Int) = when (e) {
+        android.hardware.camera2.CameraDevice.StateCallback.ERROR_CAMERA_IN_USE -> "in use by another app"
+        android.hardware.camera2.CameraDevice.StateCallback.ERROR_MAX_CAMERAS_IN_USE -> "too many cameras open"
+        android.hardware.camera2.CameraDevice.StateCallback.ERROR_CAMERA_DISABLED -> "turned off by the unit"
+        android.hardware.camera2.CameraDevice.StateCallback.ERROR_CAMERA_DEVICE -> "camera fault"
+        android.hardware.camera2.CameraDevice.StateCallback.ERROR_CAMERA_SERVICE -> "camera service fault"
+        else -> "$e"
+    }
+
+    private fun accessReason(r: Int) = when (r) {
+        android.hardware.camera2.CameraAccessException.CAMERA_IN_USE -> "in use by another app"
+        android.hardware.camera2.CameraAccessException.MAX_CAMERAS_IN_USE -> "too many cameras open"
+        android.hardware.camera2.CameraAccessException.CAMERA_DISABLED -> "turned off by the unit"
+        android.hardware.camera2.CameraAccessException.CAMERA_DISCONNECTED -> "not connected"
+        android.hardware.camera2.CameraAccessException.CAMERA_ERROR -> "camera fault"
+        else -> "$r"
     }
 
     /** [lines] with [what] added; the same thing again only counts up. */
@@ -121,7 +210,7 @@ object UnitReport {
         section("Input devices", inputDevices()),
         section("Cameras", cameras(context)),
         section("Video inputs", videoInputs()),
-        section("Keys and messages heard lately", prefs(context).getString("heard", "").orEmpty().lines()),
+        section("Keys and messages heard lately", heard(context)),
     ).joinToString("\n")
 
     private fun section(title: String, lines: List<String>) =

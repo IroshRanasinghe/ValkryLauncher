@@ -138,6 +138,20 @@ class MusicService : Service() {
         audio = getSystemService(AUDIO_SERVICE) as AudioManager
         session = MediaSession(this, "CarLauncherPlayer").apply {
             setCallback(object : MediaSession.Callback() {
+                // Wheel buttons some units send straight to the music player,
+                // past the key handling: noted for the head unit log.
+                override fun onMediaButtonEvent(intent: Intent): Boolean {
+                    @Suppress("DEPRECATION")
+                    val e = intent.getParcelableExtra<android.view.KeyEvent>(Intent.EXTRA_KEY_EVENT)
+                    if (e != null && e.action == android.view.KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
+                        UnitReport.note(
+                            this@MusicService,
+                            "media button ${android.view.KeyEvent.keyCodeToString(e.keyCode)} " +
+                                "to the launcher's player, from \"${e.device?.name ?: "device ${e.deviceId}"}\"",
+                        )
+                    }
+                    return super.onMediaButtonEvent(intent)
+                }
                 override fun onPlay() = resume()
                 override fun onPause() = pause()
                 override fun onSkipToNext() = skip(1)

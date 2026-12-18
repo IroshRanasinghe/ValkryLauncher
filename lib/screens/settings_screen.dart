@@ -23,6 +23,7 @@ import 'equalizer_panel.dart';
 import 'gps_status_screen.dart';
 import 'licence_screen.dart';
 import 'phone_link_page.dart';
+import 'head_unit_log_screen.dart';
 import 'problem_report_screen.dart';
 import 'service_page.dart';
 import 'set_wheels_page.dart';
@@ -1698,6 +1699,17 @@ class _AppPage extends StatelessWidget {
               context,
               MaterialPageRoute<void>(
                 builder: (_) => const ProblemReportScreen(),
+              ),
+            ),
+          ),
+          SettingsLink(
+            Icons.receipt_long_outlined,
+            'Head unit log',
+            'Steering wheel buttons, car messages and cameras, as they reach the launcher',
+            () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => const HeadUnitLogScreen(),
               ),
             ),
           ),

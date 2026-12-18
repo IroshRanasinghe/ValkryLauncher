@@ -8,6 +8,7 @@ import '../services/wheel_bridge.dart';
 import '../services/wheel_buttons.dart';
 import '../widgets/dash_card.dart';
 import 'apps_screen.dart';
+import 'head_unit_log_screen.dart';
 import 'settings_screen.dart';
 
 const _bold = TextStyle(fontSize: 18, fontWeight: FontWeight.w600);
@@ -155,6 +156,16 @@ class _SteeringWheelPageState extends State<SteeringWheelPage>
           icon: const Icon(Icons.add_rounded),
           label: const Text('Add button', style: TextStyle(fontSize: 17)),
           onPressed: _add,
+        ),
+        const SizedBox(height: 20),
+        SettingsLink(
+          Icons.receipt_long_outlined,
+          'Head unit log',
+          'A button does nothing? See what reaches the launcher when you press it',
+          () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => const HeadUnitLogScreen()),
+          ),
         ),
       ],
     );

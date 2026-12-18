@@ -240,6 +240,24 @@ class Extra {
   /// reach the launcher, for the problem report.
   static Future<String?> unitReport() => _call<String>('unitReport');
 
+  /// Head unit log: the keys and unit messages heard lately, oldest first.
+  static Future<List<String>> unitHeard() async =>
+      ((await _call<List<dynamic>>('unitHeard')) ?? const []).cast<String>();
+
+  static Future<void> unitClear() => _call('unitClear');
+
+  /// Adds a line of the launcher's own to the head unit log.
+  static Future<void> unitNote(String text) =>
+      _call('unitNote', {'text': text});
+
+  /// Opens each camera once and logs what happened. Done when all were tried.
+  static Future<void> unitCameraTest() => _call('unitCameraTest');
+
+  /// Each new head unit log line as it is noted.
+  static Stream<String> get unitLog => const EventChannel(
+    'car_launcher/unitLog',
+  ).receiveBroadcastStream().map((e) => e as String);
+
   static Future<String?> openDocument() => _call<String>('openDocument');
 
   /// Lets the driver pick a car file from the seller and unpacks it. Returns

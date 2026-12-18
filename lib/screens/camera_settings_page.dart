@@ -6,6 +6,7 @@ import '../services/reverse_watch.dart';
 import '../services/settings.dart';
 import '../widgets/dash_card.dart';
 import 'camera_screen.dart';
+import 'head_unit_log_screen.dart';
 import 'settings_screen.dart';
 
 /// Settings → Reverse camera.
@@ -216,6 +217,19 @@ class _CameraSettingsPageState extends State<CameraSettingsPage> {
             subtitle: 'Turn on if left and right look swapped',
             value: s.cameraMirror,
             onChanged: (v) => s.cameraMirror = v,
+          ),
+        ]),
+        SettingsGroup('Not working?', [
+          SettingsLink(
+            Icons.receipt_long_outlined,
+            'Head unit log',
+            'Test each camera and see why one doesn\'t open',
+            () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => const HeadUnitLogScreen(),
+              ),
+            ),
           ),
         ]),
       ],

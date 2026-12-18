@@ -46,8 +46,8 @@ class UnitReportTest {
 
     @Test fun `only the latest are kept`() {
         var lines = emptyList<String>()
-        for (i in 1..100) lines = UnitReport.add(lines, "12-18 10:00:00", "key $i")
-        assertEquals(40, lines.size)
-        assertTrue(lines.last().endsWith("key 100"))
+        for (i in 1..150) lines = UnitReport.add(lines, "12-18 10:00:00", "key $i")
+        assertEquals(100, lines.size)
+        assertTrue(lines.last().endsWith("key 150"))
     }
 }
