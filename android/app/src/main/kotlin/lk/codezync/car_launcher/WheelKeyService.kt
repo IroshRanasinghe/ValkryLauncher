@@ -117,7 +117,10 @@ class WheelKeyService : AccessibilityService() {
         connected = true
     }
 
-    override fun onKeyEvent(event: KeyEvent): Boolean = WheelKeys.handle(event)
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        UnitReport.key(this, event)
+        return WheelKeys.handle(event)
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
 

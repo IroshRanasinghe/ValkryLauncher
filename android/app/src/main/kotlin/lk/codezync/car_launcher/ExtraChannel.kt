@@ -216,6 +216,10 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
                 }
                 result.success(!key.isNullOrBlank() && services)
             }
+            "unitReport" -> io.execute {
+                val text = try { UnitReport.text(activity) } catch (e: Exception) { "unreadable: $e" }
+                main.post { result.success(text) }
+            }
             "deviceInfo" -> {
                 val info = activity.packageManager.getPackageInfo(activity.packageName, 0)
                 val dm = activity.resources.displayMetrics

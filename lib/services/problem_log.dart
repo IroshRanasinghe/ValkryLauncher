@@ -44,6 +44,7 @@ class ProblemLog {
   static Future<String> report(String what) async {
     final info = await Extra.deviceInfo();
     final problems = await Extra.problems();
+    final unit = await Extra.unitReport().catchError((Object _) => null);
     final s = AppSettings.instance;
     return [
       'Car Launcher problem report',
@@ -56,6 +57,7 @@ class ProblemLog {
       'Layout: ${s.layout.label}, car data: ${s.carLinkSource.label}',
       if ((info['carStarts'] ?? '').toString().isNotEmpty)
         '\nCar starts:\n${info['carStarts']}',
+      if (unit != null) '\nHead unit:\n${scrubProblem(unit)}',
       '\nNoted problems: ${problems.length}',
       for (final p in problems)
         '\n${DateTime.fromMillisecondsSinceEpoch(p['time'] as int)} '

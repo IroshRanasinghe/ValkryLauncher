@@ -236,6 +236,10 @@ class Extra {
       }) ??
       false;
 
+  /// What the head unit is and how its buttons, car signals and cameras
+  /// reach the launcher, for the problem report.
+  static Future<String?> unitReport() => _call<String>('unitReport');
+
   static Future<String?> openDocument() => _call<String>('openDocument');
 
   /// Lets the driver pick a car file from the seller and unpacks it. Returns

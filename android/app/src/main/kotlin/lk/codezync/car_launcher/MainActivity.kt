@@ -159,6 +159,7 @@ class MainActivity : FlutterActivity() {
         }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(linkReceiver, link, RECEIVER_EXPORTED)
         else registerReceiver(linkReceiver, link)
+        UnitReport.listen(this)
     }
 
     private val listenerComponent by lazy { ComponentName(this, MediaListenerService::class.java) }
@@ -427,10 +428,14 @@ class MainActivity : FlutterActivity() {
 
     // Steering wheel buttons while the accessibility service is off.
     // Then the volume keys: the launcher's own pop-up instead of Android's.
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        (!WheelKeyService.connected && WheelKeys.handle(event)) ||
-            VolumeChannel.instance?.handle(event) == true ||
-            super.dispatchKeyEvent(event)
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // With the service on, it has already seen this key.
+        if (!WheelKeyService.connected) {
+            UnitReport.key(this, event)
+            if (WheelKeys.handle(event)) return true
+        }
+        return VolumeChannel.instance?.handle(event) == true || super.dispatchKeyEvent(event)
+    }
 
     // Home pressed: show the dashboard, not whichever screen was open.
     override fun onNewIntent(intent: Intent) {
@@ -448,6 +453,7 @@ class MainActivity : FlutterActivity() {
             unregisterReceiver(screenReceiver)
             unregisterReceiver(sessionReceiver)
             unregisterReceiver(linkReceiver)
+            unregisterReceiver(UnitReport.receiver)
         } catch (e: IllegalArgumentException) {
         }
         sessionManager?.removeOnActiveSessionsChangedListener(sessionsListener)

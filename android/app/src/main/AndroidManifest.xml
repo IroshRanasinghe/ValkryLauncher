@@ -46,6 +46,9 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <!-- Problem report: the head unit maker's own apps (wheel keys, cameras,
+         car signals) have no app-drawer entry, so can't be seen otherwise -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
     <!-- Cleartext: many internet radio stations only stream over http:// -->
     <application
