@@ -44,6 +44,7 @@ void main() {
   setUp(() {
     start = null;
     ready = true;
+    StartSplash.forget();
   });
 
   final splash = find.byType(StartSplash);
@@ -58,8 +59,28 @@ void main() {
     expect(splash, findsNothing);
   });
 
-  testWidgets('does not show when the car did not start', (t) async {
+  testWidgets('does not show again while the launcher runs', (t) async {
     await open(t);
+    await CarStart.check();
+    await pumpFor(t, 500);
+    expect(splash, findsNothing);
+  });
+
+  testWidgets('shows each time the launcher is opened', (t) async {
+    await open(t);
+    await CarStart.check(opened: true);
+    await pumpFor(t, 500);
+    expect(splash, findsOneWidget);
+    await pumpFor(t, 6000);
+    expect(splash, findsNothing);
+  });
+
+  testWidgets('a car start right after opening shows it only once', (t) async {
+    await open(t);
+    await CarStart.check(opened: true);
+    await pumpFor(t, 6500);
+    expect(splash, findsNothing);
+    start = 'wake';
     await CarStart.check();
     await pumpFor(t, 500);
     expect(splash, findsNothing);

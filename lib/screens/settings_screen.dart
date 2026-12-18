@@ -1392,7 +1392,7 @@ class _CarPageState extends State<_CarPage> {
         ]),
         SettingsGroup('Welcome screen', [
           SettingsSwitch(
-            title: 'Show when the car starts',
+            title: 'Show when the launcher opens',
             subtitle:
                 'Your car, its brand and model, and a greeting. '
                 'Tap it to skip.',

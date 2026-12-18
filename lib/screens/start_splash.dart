@@ -24,14 +24,28 @@ class StartSplash extends StatefulWidget {
   final Future<void>? ready;
 
   static Future<void>? _closed;
+  static DateTime? _shownAt;
+
+  @visibleForTesting
+  static void forget() => _shownAt = null;
 
   /// Done when the welcome screen closes; null when it isn't showing.
   static Future<void>? get closed => _closed;
 
-  /// Shows the splash over everything (does nothing if already showing).
+  /// Shows the splash over everything (does nothing if already showing, or
+  /// shown a moment ago: opening the launcher and the car start that opened
+  /// it come one after the other).
   static Future<void> show({bool force = false}) async {
     if (_closed != null) return;
-    if (!force && !AppSettings.instance.startSplash) return;
+    final last = _shownAt;
+    if (!force &&
+        (!AppSettings.instance.startSplash ||
+            (last != null &&
+                DateTime.now().difference(last) <
+                    const Duration(minutes: 1)))) {
+      return;
+    }
+    _shownAt = DateTime.now();
     final done = Completer<void>();
     _closed = done.future;
     try {

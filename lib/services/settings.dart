@@ -1512,13 +1512,13 @@ class AppSettings extends ChangeNotifier {
   /// The look of the welcome screen.
   SplashStyle get splashStyle =>
       SplashStyle.values.asNameMap()[_prefs.getString('splashStyle')] ??
-      SplashStyle.showroom;
+      SplashStyle.headlights;
   set splashStyle(SplashStyle v) {
     _prefs.setString('splashStyle', v.name);
     notifyListeners();
   }
 
-  /// Show the welcome screen each time the car starts.
+  /// Show the welcome screen each time the launcher opens or the car starts.
   bool get startSplash => _prefs.getBool('startSplash') ?? true;
   set startSplash(bool v) {
     _prefs.setBool('startSplash', v);
