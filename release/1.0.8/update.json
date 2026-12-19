@@ -1,0 +1,10 @@
+{
+  "versionName": "1.0.8",
+  "build": 9,
+  "notes": "\u2022 New home screen for portrait head units.\n\u2022 Every home layout now looks the same on every screen size.\n\u2022 Fixed: Trips and Media headers now fit on portrait head units.\n\u2022 Fixed: numbers on the launcher's screens read the same at any display size.\n\u2022 Fixed: Back on a playing YouTube video keeps the video.\n\u2022 Fixed: closing the hybrid screen no longer crashes the screen underneath.\n\u2022 Fixed: saving an empty drive route no longer fails.\n\u2022 Fixed: 3D cars built from photos get the right wheels, even on SUVs.\n\u2022 Fixed: the wheels of 3D cars built from photos turn cleanly while driving.",
+  "apks": {
+    "arm64-v8a": "car_launcher-1.0.8-arm64.apk",
+    "armeabi-v7a": "car_launcher-1.0.8-arm32.apk",
+    "universal": "car_launcher-1.0.8-universal.apk"
+  }
+}
