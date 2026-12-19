@@ -144,13 +144,13 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
             "eqSet" -> {
                 AudioFx.set(
                     call.argument<Boolean>("enabled") ?: false,
-                    call.argument<List<Int>>("levels") ?: emptyList(),
-                    call.argument<Int>("bass") ?: 0,
-                    call.argument<Int>("loud") ?: 0,
+                    call.intListArg("levels") ?: emptyList(),
+                    call.intArg("bass") ?: 0,
+                    call.intArg("loud") ?: 0,
                 )
                 result.success(true)
             }
-            "eqPreset" -> result.success(AudioFx.presetLevels(call.argument<Int>("index") ?: 0))
+            "eqPreset" -> result.success(AudioFx.presetLevels(call.intArg("index") ?: 0))
 
             // Volume (speed-sensitive volume)
             "volume" -> result.success(
@@ -160,7 +160,7 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
                 )
             )
             "setVolume" -> {
-                audio.setStreamVolume(AudioManager.STREAM_MUSIC, call.argument<Int>("value")!!, 0)
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, call.intArg("value")!!, 0)
                 result.success(true)
             }
 
@@ -189,7 +189,7 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
                         key = it["key"] as? String,
                     )
                 }
-                MusicService.play(activity, queue, call.argument<Int>("index") ?: 0)
+                MusicService.play(activity, queue, call.intArg("index") ?: 0)
                 result.success(true)
             }
             "playCounts" -> result.success(PlayCounts.all(activity))
@@ -278,11 +278,11 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
                 if (!OverlayService.canDraw(activity)) return result.success(false)
                 OverlayService.start(
                     activity,
-                    call.argument<Int>("limit") ?: 0,
+                    call.intArg("limit") ?: 0,
                     colourArg(call.argument<Any>("color")) ?: 0xFFFF7A1A.toInt(),
-                    call.argument<Int>("size") ?: 96,
+                    call.intArg("size") ?: 96,
                     call.argument<Boolean>("miles") ?: false,
-                    call.argument<Double>("factor") ?: 1.0,
+                    call.doubleArg("factor") ?: 1.0,
                 )
                 result.success(true)
             }
@@ -313,10 +313,10 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
             // Home-screen widgets
             "widgetPick" -> widgets.pick(this) { result.success(it) }
             "widgetRemove" -> {
-                widgets.remove(call.argument<Int>("id")!!)
+                widgets.remove(call.intArg("id")!!)
                 result.success(true)
             }
-            "widgetLabel" -> result.success(widgets.label(call.argument<Int>("id")!!))
+            "widgetLabel" -> result.success(widgets.label(call.intArg("id")!!))
 
             // Wallpaper: copy a picked image into the app's files
             "pickWallpaper", "pickCarImage", "pickFuelQr" -> {
@@ -438,7 +438,7 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
                 )
                 android.provider.Settings.System.putInt(
                     cr, android.provider.Settings.System.SCREEN_BRIGHTNESS,
-                    (call.argument<Int>("value") ?: 128).coerceIn(5, 255),
+                    (call.intArg("value") ?: 128).coerceIn(5, 255),
                 )
                 result.success(true)
             }
@@ -456,7 +456,7 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
             "setMessageSettings" -> {
                 activity.getSharedPreferences("messages", Activity.MODE_PRIVATE).edit()
                     .putBoolean("popup", call.argument<Boolean>("popup") ?: true)
-                    .putInt("read", call.argument<Int>("read") ?: 0)
+                    .putInt("read", call.intArg("read") ?: 0)
                     .apply()
                 result.success(true)
             }
@@ -559,4 +559,4 @@ class ExtraChannel(private val activity: Activity, messenger: BinaryMessenger) {
  * An ARGB colour sent from Dart. Flutter sends any int above 2^31 - 1 as a Long,
  * and every opaque colour is one, so reading it as an Int throws.
  */
-internal fun colourArg(v: Any?): Int? = (v as? Number)?.toInt()
+internal fun colourArg(v: Any?): Int? = asInt(v)

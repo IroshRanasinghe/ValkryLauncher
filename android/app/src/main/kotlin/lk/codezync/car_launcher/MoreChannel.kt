@@ -261,7 +261,7 @@ class MoreChannel(
             }
             "callAction" -> {
                 val a = MediaListenerService.callActions[call.argument<String>("key")]
-                    ?.getOrNull(call.argument<Int>("index") ?: -1)
+                    ?.getOrNull(call.intArg("index") ?: -1)
                 result.success(
                     try { a?.actionIntent?.send(); a != null } catch (_: Exception) { false }
                 )
@@ -291,8 +291,8 @@ class MoreChannel(
                 result.success(tries.any { open(it) })
             }
             "showPlace" -> {
-                val lat = call.argument<Double>("lat")!!
-                val lng = call.argument<Double>("lng")!!
+                val lat = call.doubleArg("lat")!!
+                val lng = call.doubleArg("lng")!!
                 val label = Uri.encode(call.argument<String>("label") ?: "Place")
                 val pkg = call.argument<String>("package")
                 val uri = Uri.parse("geo:$lat,$lng?q=$lat,$lng($label)")

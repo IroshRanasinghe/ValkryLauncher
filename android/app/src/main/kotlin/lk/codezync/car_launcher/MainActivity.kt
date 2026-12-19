@@ -309,7 +309,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "mediaSeek" -> {
                     val c = controller
-                    c?.transportControls?.seekTo(call.argument<Number>("position")!!.toLong())
+                    c?.transportControls?.seekTo(call.longArg("position")!!)
                     result.success(c != null)
                 }
                 "openMediaApp" -> {

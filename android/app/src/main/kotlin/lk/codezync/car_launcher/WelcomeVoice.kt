@@ -59,10 +59,10 @@ class WelcomeVoice(context: Context, messenger: BinaryMessenger) {
                 when (call.method) {
                     "speak" -> speak(
                         call.argument<List<String>>("files") ?: emptyList(),
-                        (call.argument<Double>("volume") ?: 0.8).toFloat(),
+                        (call.doubleArg("volume") ?: 0.8).toFloat(),
                         call.argument<Boolean>("chime") == true,
-                        call.argument<Int>("chimeGap") ?: 350,
-                        call.argument<Int>("gap") ?: 250,
+                        call.intArg("chimeGap") ?: 350,
+                        call.intArg("gap") ?: 250,
                         result,
                     )
                     "stop" -> {
