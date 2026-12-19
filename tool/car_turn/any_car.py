@@ -10,6 +10,16 @@ Put the 7 pictures in one folder, background removed (transparent PNG or WebP):
     front_right.png  front three-quarter from the right (the front and the right side)
     front_left.png   front three-quarter from the left (the front and the left side)
 
+Two more can be added, the rear three-quarters:
+
+    rear_right.png   rear three-quarter from the right (the rear and the right side)
+    rear_left.png    rear three-quarter from the left (the rear and the left side)
+
+The three-quarter pictures can be left out: the car is then built from the
+five straight views without being checked against them. Those given are only
+checked against the car turned to their angle (45, 135, 225, 315 degrees): they
+are not shown, as a photo between the turned frames makes the car jump.
+
     python3 -m venv venv && venv/bin/pip install numpy pillow scipy
     venv/bin/python tool/car_turn/any_car.py <folder> --name "Toyota Vitz" --year 2015 [--out <folder>] [--force]
 
@@ -48,7 +58,11 @@ VIEWS = {
     'top': 'top (car pointing left)',
     'front_right': 'front three-quarter from the right',
     'front_left': 'front three-quarter from the left',
+    'rear_left': 'rear three-quarter from the left',
+    'rear_right': 'rear three-quarter from the right',
 }
+OPTIONAL = ('front_right', 'front_left', 'rear_left', 'rear_right')
+ANGLE = {'front_right': 45, 'front_left': 135, 'rear_left': 225, 'rear_right': 315}
 SOLID = 230      # alpha above this is the car; below can be a soft ground shadow
 
 
@@ -107,6 +121,9 @@ def load_all(folder, rep):
     for name, what in VIEWS.items():
         p = find(folder, name)
         if not p:
+            if name in OPTIONAL:
+                rep.note(f'{what}: {name}.png is missing, so the 3D car is not checked against it')
+                continue
             rep.bad(f'{what}: {name}.png is missing')
             continue
         im = Image.open(p)
@@ -187,11 +204,23 @@ def find_wheels(m):
         x1, x2 = max(runs, key=lambda r: r[1] - r[0])
         bottom = low[x1:x2 + 1].max()
         lowest = [x for x in range(x1, x2 + 1) if low[x] >= bottom - 1]
-        half, deep = (x2 - x1) / 2, bottom - sill
+        cx, deep = float(np.mean(lowest)), bottom - sill
         if deep < 2:
             return None
-        r = (half * half + deep * deep) / (2 * deep)
-        out.append((float(np.mean(lowest)), float(bottom - r), float(r)))
+        # the circle from the tyre's round bottom only: higher up, a running
+        # board or a bumper hanging below the sill would make the tyre too wide
+        rs = []
+        for f in (.25, .4, .55, .7):
+            h = deep * f
+            i = j = int(round(cx))
+            while i > x1 and low[i - 1] >= bottom - h:
+                i -= 1
+            while j < x2 and low[j + 1] >= bottom - h:
+                j += 1
+            half = (j - i) / 2
+            rs.append((half * half + h * h) / (2 * h))
+        r = float(np.median(rs))
+        out.append((cx, float(bottom - r), r))
     return out
 
 
@@ -280,7 +309,9 @@ def check(ims, rep):
 
     # colour
     base = median_colour(R)
-    for k in ('left', 'front', 'rear', 'top', 'front_right', 'front_left'):
+    for k in ('left', 'front', 'rear', 'top', *OPTIONAL):
+        if k not in c:
+            continue
         d = np.abs(median_colour(c[k]) - base).max()
         what = VIEWS[k]
         if d > 45:
@@ -352,6 +383,18 @@ class Car:
         self.mask = m
         self.sill = min(y - .8 * r for _, y, r in self.wheels) if self.wheels else H
 
+        # the tyres' outer face: how wide the car is at the bottom of the tyres,
+        # where the front and rear pictures show nothing but the tyres
+        self.tyre_out, self.tyre_in = 10, 8
+        if self.wheels:
+            lo = [round((y + .3 * r) * SC) for _, y, r in self.wheels]
+            hi = [round((y + .9 * r) * SC) for _, y, r in self.wheels]
+            ws = [max(self.Ff[i], self.Fr[i]) for a, b in zip(lo, hi) for i in range(a, b)]
+            ws = [w for w in ws if w > 0]
+            if ws:
+                self.tyre_out = float(np.median(ws))
+                self.tyre_in = self.tyre_out * (1 - .22)
+
     def halves(self, m):
         """Half the width of each row, door mirrors taken out: above the
         doors no row may be wider than the rows below it."""
@@ -414,21 +457,19 @@ def build(car, r):
     if car.wheels and z > max(y + rr for _, y, rr in car.wheels) + 1:
         return out                    # below the tyres: only the ground shadow
     Ff, Fr = car.Ff[r], car.Fr[r]
+    yo, yi = car.tyre_out, car.tyre_in
+    discs = []                        # the part of each wheel on this row
+    for cx, cy, rr in car.wheels:
+        h = rr * rr - (z - cy) ** 2
+        if h > 0:
+            discs.append((cx - h ** .5, cx + h ** .5))
+    for a, b in discs:
+        out.extend(tyre(car, r, a, b, yo, yi))
     for a, b in runs(car.mask[r]):
         if b - a < 3:
             continue
-        tyre = z > car.sill and any(a - 2 <= x <= b + 2 for x, _, _ in car.wheels) and b - a < car.L * .35
-        if tyre:
-            yo = max(Ff, Fr, 10)
-            tw = .11 * 2 * yo
-            for s in (1, -1):
-                y0, y1 = sorted((s * (yo - tw), s * yo))
-                P = dense(np.array([(a, y0), (b, y0), (b, y1), (a, y1), (a, y0)], float))
-                N = normals(P, 2)
-                outer = (N[:, 1] * s > .7)[:, None]
-                col = np.where(outer, side_colour(car, P, r), 22.)
-                out.append(np.c_[P, N, col, col, col, np.ones((len(P), 1)), np.zeros((len(P), 2))])
-            continue
+        if z > car.sill and any(a - 2 <= x <= b + 2 for x, _, _ in car.wheels) and b - a < car.L * .35:
+            continue                  # only a tyre: drawn above, as part of its wheel
         if Ff < 2 and Fr < 2:
             continue                  # an antenna or such: too thin to show
         x = np.unique(np.r_[np.linspace(a, min(a + 60, (a + b) / 2), 200), np.linspace(a, b, 700),
@@ -446,9 +487,34 @@ def build(car, r):
         up = 3.5 if hz > .6 else 1.6
         tot = np.c_[ws + 1e-5, wf * up + 1e-5, wr * 1.6 + 1e-5]
         cs = side_colour(car, P, r)
+        for d0, d1 in discs:          # the wheel arch: the body goes in behind the tyre
+            m = (P[:, 0] > d0) & (P[:, 0] < d1) & (np.abs(P[:, 1]) > yi)
+            P[m, 1] = np.clip(P[m, 1], -yi, yi)
+            cs[m] = 16
+            tot[m] = (1, 1e-5, 1e-5)
         cf = samp(car.front, CX - P[:, 1] * max(Ff - 4, 1) / max(Ff, 5), r)[:, :3] if Ff >= 2 else cs
         cr = samp(car.rear, CX + P[:, 1] * max(Fr - 4, 1) / max(Fr, 5), r)[:, :3] if Fr >= 2 else cs
         out.append(np.c_[P, N, cs, cf, cr, tot])
+    return out
+
+
+def tyre(car, r, a, b, yo, yi):
+    """One row of a wheel on each side: a flat ring from yi to yo. The outer
+    face shows the side picture, the tread and the inner face the front or rear picture's tyre,
+    the inner face a little darker."""
+    out = []
+    for s in (1, -1):
+        y0, y1 = sorted((s * yi, s * yo))
+        P = dense(np.array([(a, y0), (b, y0), (b, y1), (a, y1), (a, y0)], float))
+        N = normals(P, 2)
+        outer = (N[:, 1] * s > .7)[:, None]
+        inner = (N[:, 1] * s < -.7)[:, None]
+        ya = np.clip(np.abs(P[:, 1]), yi + 1, yo - 1) * np.sign(P[:, 1])
+        cf = samp(car.front, CX - ya, r)[:, :3]
+        cr = samp(car.rear, CX + ya, r)[:, :3]
+        tread = np.where(N[:, :1] > 0, cf, cr)
+        col = np.where(outer, side_colour(car, P, r), np.where(inner, tread * .7, tread))
+        out.append(np.c_[P, N, col, col, col, np.ones((len(P), 1)), np.zeros((len(P), 2))])
     return out
 
 
@@ -502,7 +568,9 @@ def three_quarter(rep, pictures):
     """Turns the car to each three-quarter picture's angle and compares outlines."""
     rep.head('Does the 3D car look like your three-quarter pictures?')
     pairs = []
-    for name, deg in (('front_right', 45), ('front_left', 135)):
+    for name, deg in ANGLE.items():
+        if name not in pictures:
+            continue
         ours = crop(render(deg))
         theirs = pictures[name]
         a = mask_im(ours)
@@ -588,7 +656,7 @@ def main():
         sys.exit(code)
 
     ims = load_all(a.folder, rep)
-    if len(ims) < len(VIEWS):
+    if any(k not in ims for k in VIEWS if k not in OPTIONAL):
         rep.head('Stopped: fix the pictures above and run again.')
         finish(1)
     c, wheels = check(ims, rep)
@@ -604,7 +672,8 @@ def main():
     os.makedirs(OUT + '/car_turn', exist_ok=True)
     os.makedirs(OUT + '/car_move', exist_ok=True)
     pairs = three_quarter(rep, c)
-    sheet(pairs, os.path.join(OUT, 'check.png'))
+    if pairs:
+        sheet(pairs, os.path.join(OUT, 'check.png'))
     # names as the app reads them; the left side points right, the app turns it round
     names = {'side': 'grey', 'left': 'left', 'front': 'car_front', 'rear': 'car_rear'}
     for k, im in CAR.views.items():
