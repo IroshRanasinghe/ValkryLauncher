@@ -402,7 +402,9 @@ class MainActivity : FlutterActivity() {
         super.onStart()
         sensors?.background = false
         stopVideoResume()
-        videoResume.launcherShown(videoState(activeSessions()))
+        val sentHome = VideoResume.sentHome
+        VideoResume.sentHome = false
+        videoResume.launcherShown(videoState(activeSessions()), sentHome)
     }
 
     override fun onStop() {
@@ -576,20 +578,10 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun videoState(sessions: List<MediaController>): VideoResume.State =
-        when (sessions.firstOrNull { it.packageName == VideoResume.YOUTUBE }?.playbackState?.state) {
-            PlaybackState.STATE_PLAYING -> VideoResume.State.PLAYING
-            PlaybackState.STATE_BUFFERING -> VideoResume.State.BUFFERING
-            PlaybackState.STATE_PAUSED -> VideoResume.State.PAUSED
-            else -> VideoResume.State.STOPPED
-        }
+    private fun videoState(sessions: List<MediaController>) = VideoResume.youtube(sessions)
 
     /** Empty without notification access. */
-    private fun activeSessions(): List<MediaController> = try {
-        (getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager).getActiveSessions(listenerComponent)
-    } catch (e: SecurityException) {
-        emptyList()
-    }
+    private fun activeSessions(): List<MediaController> = VideoResume.sessions(this)
 
     private companion object {
         const val VIDEO_RESUME_MS = 700L

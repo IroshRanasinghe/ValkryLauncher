@@ -105,6 +105,10 @@ object WheelKeys {
 /**
  * Receives key presses while any app is open. Without it, the buttons still
  * work on the launcher's own screens (MainActivity.dispatchKeyEvent).
+ *
+ * It also notes which app is in front (its name only, never what it shows),
+ * so Back on a playing YouTube video can go home instead of closing YouTube
+ * and losing the video (see VideoResume).
  */
 class WheelKeyService : AccessibilityService() {
 
@@ -117,12 +121,46 @@ class WheelKeyService : AccessibilityService() {
         connected = true
     }
 
+    /** The app in front, by package name. */
+    private var foreground: String? = null
+
+    /** The Back press being turned into Home. */
+    private var backHome = false
+
     override fun onKeyEvent(event: KeyEvent): Boolean {
         UnitReport.key(this, event)
-        return WheelKeys.handle(event)
+        return WheelKeys.handle(event) || youtubeBack(event)
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    /** Back on a playing YouTube video: home, leaving YouTube and its video open. */
+    private fun youtubeBack(e: KeyEvent): Boolean {
+        if (e.keyCode != KeyEvent.KEYCODE_BACK) return false
+        return when (e.action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (e.repeatCount == 0) {
+                    backHome = VideoResume.backGoesHome(
+                        foreground, VideoResume.youtube(VideoResume.sessions(this)),
+                    )
+                }
+                backHome
+            }
+            KeyEvent.ACTION_UP -> {
+                if (!backHome) return false
+                backHome = false
+                VideoResume.sentHome = true
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                true
+            }
+            else -> backHome
+        }
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // A whole screen: not a dialog, a menu or a picture-in-picture window.
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.isFullScreen) {
+            event.packageName?.let { foreground = it.toString() }
+        }
+    }
 
     override fun onInterrupt() {}
 

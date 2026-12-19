@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wheel_service_label">Car Launcher steering wheel buttons</string>
-    <string name="wheel_service_description">Lets the steering wheel buttons you choose in Car Launcher work while other apps are open. It only notices button presses. It doesn\'t read your screen.</string>
+    <string name="wheel_service_description">Lets the steering wheel buttons you choose in Car Launcher work while other apps are open. It only notices button presses and which app is open, so Back can leave a YouTube video ready to carry on. It doesn\'t read your screen.</string>
 </resources>
