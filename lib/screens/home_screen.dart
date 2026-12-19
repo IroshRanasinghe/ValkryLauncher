@@ -28,6 +28,7 @@ import '../widgets/scaled_sheet.dart';
 import 'apps_screen.dart';
 import 'cockpit_layouts.dart';
 import 'halo_layout.dart';
+import 'portrait_panel.dart';
 import 'more_layouts.dart';
 import 'new_layouts.dart';
 import 'premium_layouts.dart';
@@ -139,7 +140,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       // The full-screen layouts scale themselves; the others
                       // are scaled here, so every layout looks the same on
                       // every screen size.
-                      return ScaledSheet(
+                      final home = ScaledSheet(
                         enabled: !layout.fullScreen,
                         builder: (context, _, _) => Padding(
                           padding: layout.fullScreen
@@ -391,6 +392,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             },
                           ),
                         ),
+                      );
+                      // Upright screens: the layout across the top, and a
+                      // panel with the map, music and weather below it.
+                      return LayoutBuilder(
+                        builder: (context, box) => PortraitHome.fits(box)
+                            ? PortraitHome(
+                                layout: layout,
+                                night: night,
+                                child: home,
+                              )
+                            : home,
                       );
                     },
                   ),

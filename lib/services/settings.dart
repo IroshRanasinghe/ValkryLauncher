@@ -75,6 +75,14 @@ enum HomeLayout {
     _ => false,
   };
 
+  /// Shows a full map itself, so on a portrait screen the space below it
+  /// gets music and weather instead of a second map. (Cockpit and Neon only
+  /// have a faded map behind, so they get the real one below.)
+  bool get hasMap => switch (this) {
+    carMap || mapFirst || glassTrio => true,
+    _ => false,
+  };
+
   /// Settings for the older look have no use while no such layout is offered.
   static bool get offersOldLook => available.any((l) => !l.fullScreen);
 
