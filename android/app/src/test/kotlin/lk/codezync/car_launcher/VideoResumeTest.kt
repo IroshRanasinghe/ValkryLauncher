@@ -46,6 +46,24 @@ class VideoResumeTest {
         assertEquals(VideoResume.Step.DONE, video.step(State.PLAYING, sent = false))
     }
 
+    @Test fun `Back on a playing YouTube goes home, so YouTube keeps its video`() {
+        assertTrue(VideoResume.backGoesHome(YOUTUBE, State.PLAYING))
+        assertTrue(VideoResume.backGoesHome(YOUTUBE, State.BUFFERING))
+    }
+
+    @Test fun `Back works as usual otherwise`() {
+        assertFalse(VideoResume.backGoesHome(YOUTUBE, State.PAUSED))
+        assertFalse(VideoResume.backGoesHome(YOUTUBE, State.STOPPED))
+        // YouTube Premium playing behind another app
+        assertFalse(VideoResume.backGoesHome("com.google.android.apps.maps", State.PLAYING))
+        assertFalse(VideoResume.backGoesHome(null, State.PLAYING))
+    }
+
+    @Test fun `a video sent home by Back carries on, whatever YouTube says by then`() {
+        video.launcherShown(State.STOPPED, sentHome = true)
+        assertTrue(video.opened(YOUTUBE, otherPlaying = false))
+    }
+
     @Test fun `pausing right after it carried on is respected`() {
         assertEquals(VideoResume.Step.PLAY, video.step(State.PAUSED, sent = false))
         assertEquals(VideoResume.Step.DONE, video.step(State.PAUSED, sent = true))
