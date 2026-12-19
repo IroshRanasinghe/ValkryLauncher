@@ -359,7 +359,10 @@ class CarLink extends ChangeNotifier {
     if (!on && sim) {
       rpm = 850;
       load = 21;
-      notifyListeners();
+      // Turned off from the hybrid screen's dispose(), while the framework
+      // has the widget tree locked: tell the screens underneath once it's
+      // free, or their builders throw as they rebuild.
+      scheduleMicrotask(notifyListeners);
     }
     if (on && sim) {
       _simTimer = Timer.periodic(const Duration(seconds: 2), (_) => _simTick());
