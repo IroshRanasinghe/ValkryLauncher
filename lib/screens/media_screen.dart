@@ -37,6 +37,29 @@ class _MediaScreenState extends State<MediaScreen> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    // A portrait head unit is too narrow for the title, the chips and the
+    // close button on one line, so the chips get a line of their own.
+    final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
+    final chips = [
+      for (final tab in MediaTab.values)
+        ChoiceChip(
+          showCheckmark: false,
+          shape: const StadiumBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          selectedColor: accent,
+          avatar: Icon(tab.icon, color: tab == _tab ? Colors.white : null),
+          label: Text(
+            tab.label,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: tab == _tab ? Colors.white : null,
+            ),
+          ),
+          selected: tab == _tab,
+          onSelected: (_) => setState(() => _tab = tab),
+        ),
+    ];
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -46,40 +69,23 @@ class _MediaScreenState extends State<MediaScreen> {
             children: [
               Row(
                 children: [
-                  Text(
-                    _tab.label,
-                    style: t.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const Spacer(),
-                  for (final tab in MediaTab.values)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 10),
-                      child: ChoiceChip(
-                        showCheckmark: false,
-                        shape: const StadiumBorder(),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 8,
-                        ),
-                        selectedColor: accent,
-                        avatar: Icon(
-                          tab.icon,
-                          color: tab == _tab ? Colors.white : null,
-                        ),
-                        label: Text(
-                          tab.label,
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: tab == _tab ? Colors.white : null,
-                          ),
-                        ),
-                        selected: tab == _tab,
-                        onSelected: (_) => setState(() => _tab = tab),
+                  // The title repeats the selected chip, so if space runs
+                  // short it is the part that gives way.
+                  Expanded(
+                    child: Text(
+                      _tab.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
+                  ),
+                  if (!portrait)
+                    for (final chip in chips) ...[
+                      const SizedBox(width: 10),
+                      chip,
+                    ],
                   const SizedBox(width: 16),
                   IconButton.filledTonal(
                     iconSize: 30,
@@ -88,6 +94,10 @@ class _MediaScreenState extends State<MediaScreen> {
                   ),
                 ],
               ),
+              if (portrait) ...[
+                const SizedBox(height: 12),
+                Wrap(spacing: 10, runSpacing: 10, children: chips),
+              ],
               const SizedBox(height: 14),
               Expanded(
                 child: switch (_tab) {

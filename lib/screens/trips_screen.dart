@@ -31,6 +31,36 @@ class _TripsScreenState extends State<TripsScreen> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    // A portrait head unit is too narrow for the title, the tabs and the
+    // close button on one line, so the tabs get a line of their own.
+    final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
+    final tabs = SegmentedButton<TripsTab>(
+      showSelectedIcon: false,
+      segments: const [
+        ButtonSegment(
+          value: TripsTab.trips,
+          icon: Icon(Icons.route_rounded),
+          label: Text('Trips'),
+        ),
+        ButtonSegment(
+          value: TripsTab.fuel,
+          icon: Icon(Icons.local_gas_station_rounded),
+          label: Text('Fuel'),
+        ),
+        ButtonSegment(
+          value: TripsTab.costs,
+          icon: Icon(Icons.payments_rounded),
+          label: Text('Costs'),
+        ),
+        ButtonSegment(
+          value: TripsTab.parked,
+          icon: Icon(Icons.local_parking_rounded),
+          label: Text('Parked car'),
+        ),
+      ],
+      selected: {_tab},
+      onSelectionChanged: (v) => setState(() => _tab = v.first),
+    );
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -46,34 +76,19 @@ class _TripsScreenState extends State<TripsScreen> {
                     ),
                   ),
                   const SizedBox(width: 24),
-                  SegmentedButton<TripsTab>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(
-                        value: TripsTab.trips,
-                        icon: Icon(Icons.route_rounded),
-                        label: Text('Trips'),
+                  if (portrait)
+                    const Spacer()
+                  else ...[
+                    const SizedBox(width: 24),
+                    // Takes what the title and close button leave.
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: tabs,
                       ),
-                      ButtonSegment(
-                        value: TripsTab.fuel,
-                        icon: Icon(Icons.local_gas_station_rounded),
-                        label: Text('Fuel'),
-                      ),
-                      ButtonSegment(
-                        value: TripsTab.costs,
-                        icon: Icon(Icons.payments_rounded),
-                        label: Text('Costs'),
-                      ),
-                      ButtonSegment(
-                        value: TripsTab.parked,
-                        icon: Icon(Icons.local_parking_rounded),
-                        label: Text('Parked car'),
-                      ),
-                    ],
-                    selected: {_tab},
-                    onSelectionChanged: (v) => setState(() => _tab = v.first),
-                  ),
-                  const Spacer(),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
                   IconButton.filledTonal(
                     iconSize: 30,
                     icon: const Icon(Icons.close_rounded),
@@ -81,6 +96,10 @@ class _TripsScreenState extends State<TripsScreen> {
                   ),
                 ],
               ),
+              if (portrait) ...[
+                const SizedBox(height: 12),
+                SizedBox(width: double.infinity, child: tabs),
+              ],
               const SizedBox(height: 14),
               Expanded(
                 child: ListenableBuilder(
