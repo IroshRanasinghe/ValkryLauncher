@@ -28,6 +28,7 @@ import '../widgets/dock.dart';
 import '../widgets/home_cards.dart';
 import '../widgets/live_map.dart';
 import '../widgets/place_search.dart';
+import '../widgets/scaled_sheet.dart';
 import '../widgets/song_art.dart';
 import '../widgets/sound_bars.dart' show SoundPainter;
 import '../widgets/street_map.dart';
@@ -325,9 +326,8 @@ class NeonBody extends StatelessWidget {
   );
 }
 
-/// The screens are drawn on a 480-high sheet that is scaled to the display,
-/// so they look the same on every head unit. Wider screens get a wider
-/// sheet; on squarer ones it grows taller instead.
+/// The screens are drawn on a 480-high sheet that is scaled to the display
+/// (ScaledSheet), so they look the same on every head unit.
 class _Canvas extends StatelessWidget {
   const _Canvas({required this.look, required this.builder});
 
@@ -335,7 +335,7 @@ class _Canvas extends StatelessWidget {
   final Widget Function(BuildContext context, double width, double height)
   builder;
 
-  static const height = 480.0, _minWidth = 900.0;
+  static const height = ScaledSheet.height;
 
   @override
   Widget build(BuildContext context) => _Look(
@@ -351,26 +351,10 @@ class _Canvas extends StatelessWidget {
         ),
         iconTheme: IconThemeData(color: look.ink),
       ),
-      child: MediaQuery.withNoTextScaling(
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final shape = box.maxWidth / box.maxHeight;
-            final w = math.max(height * shape, _minWidth);
-            return SizedBox.expand(
-              child: FittedBox(
-                child: SizedBox(
-                  width: w,
-                  height: w / shape,
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: Builder(
-                      builder: (context) => builder(context, w, w / shape),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
+      child: ScaledSheet(
+        builder: (context, w, h) => Material(
+          type: MaterialType.transparency,
+          child: Builder(builder: (context) => builder(context, w, h)),
         ),
       ),
     ),

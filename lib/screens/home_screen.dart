@@ -24,6 +24,7 @@ import '../widgets/dock.dart';
 import '../widgets/door_status.dart';
 import '../widgets/message_popup.dart';
 import '../widgets/notice_banner.dart';
+import '../widgets/scaled_sheet.dart';
 import 'apps_screen.dart';
 import 'cockpit_layouts.dart';
 import 'halo_layout.dart';
@@ -101,7 +102,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final night = widget.night;
-    final layout = AppSettings.instance.layout;
     final wallpaper = AppSettings.instance.wallpaperPath;
     return PopScope(
       canPop: false, // a launcher never closes on Back
@@ -132,225 +132,267 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: Stack(
               children: [
                 SafeArea(
-                  child: Padding(
-                    padding: layout.fullScreen
-                        ? EdgeInsets.zero
-                        : const EdgeInsets.fromLTRB(18, 8, 18, 12),
-                    child: ListenableBuilder(
-                      listenable: AppSettings.instance,
-                      builder: (context, _) {
-                        final layout = AppSettings.instance.layout;
-                        // Layouts with a big centre piece use the slimmer clock and
-                        // the dock with the music player built in.
-                        final slim =
-                            layout == HomeLayout.calm ||
-                            layout == HomeLayout.sport;
-                        final key = ValueKey(layout);
-                        final pill = _SetupPill(
-                          color: CockpitLook.of(layout, night: night).accent,
-                        );
-                        return Column(
-                          children: [
-                            if (!layout.fullScreen) ...[
-                              _TopBar(compact: slim),
-                              const SizedBox(height: 10),
-                            ],
-                            Expanded(
-                              // Two fingers: volume and next / previous.
-                              child: Listener(
-                                behavior: HitTestBehavior.translucent,
-                                onPointerDown: (e) =>
-                                    _twoFingers.down(e.pointer, e.position),
-                                onPointerMove: (e) => TwoFingerActions.volume(
-                                  _twoFingers.move(e.pointer, e.position),
-                                ),
-                                onPointerUp: (e) => TwoFingerActions.track(
-                                  _twoFingers.up(e.pointer),
-                                ),
-                                onPointerCancel: (e) =>
-                                    _twoFingers.up(e.pointer),
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.translucent,
-                                  onVerticalDragEnd: (d) {
-                                    final v = d.primaryVelocity ?? 0;
-                                    if (v.abs() < 500 || _twoFingers.used) {
-                                      return;
-                                    }
-                                    runGesture(
-                                      context,
-                                      v < 0 ? Swipe.up : Swipe.down,
-                                    );
-                                  },
-                                  onHorizontalDragEnd: (d) {
-                                    final v = d.primaryVelocity ?? 0;
-                                    if (v.abs() < 500 || _twoFingers.used) {
-                                      return;
-                                    }
-                                    runGesture(
-                                      context,
-                                      v < 0 ? Swipe.left : Swipe.right,
-                                    );
-                                  },
-                                  child: Stack(
-                                    children: [
-                                      Positioned.fill(
-                                        child: AnimatedSwitcher(
-                                          duration: const Duration(
-                                            milliseconds: 400,
+                  child: ListenableBuilder(
+                    listenable: AppSettings.instance,
+                    builder: (context, _) {
+                      final layout = AppSettings.instance.layout;
+                      // The full-screen layouts scale themselves; the others
+                      // are scaled here, so every layout looks the same on
+                      // every screen size.
+                      return ScaledSheet(
+                        enabled: !layout.fullScreen,
+                        builder: (context, _, _) => Padding(
+                          padding: layout.fullScreen
+                              ? EdgeInsets.zero
+                              : const EdgeInsets.fromLTRB(18, 8, 18, 12),
+                          child: Builder(
+                            builder: (context) {
+                              // Layouts with a big centre piece use the slimmer clock and
+                              // the dock with the music player built in.
+                              final slim =
+                                  layout == HomeLayout.calm ||
+                                  layout == HomeLayout.sport;
+                              final key = ValueKey(layout);
+                              final pill = _SetupPill(
+                                color: CockpitLook.of(
+                                  layout,
+                                  night: night,
+                                ).accent,
+                              );
+                              return Column(
+                                children: [
+                                  if (!layout.fullScreen) ...[
+                                    _TopBar(compact: slim),
+                                    const SizedBox(height: 10),
+                                  ],
+                                  Expanded(
+                                    // Two fingers: volume and next / previous.
+                                    child: Listener(
+                                      behavior: HitTestBehavior.translucent,
+                                      onPointerDown: (e) => _twoFingers.down(
+                                        e.pointer,
+                                        e.position,
+                                      ),
+                                      onPointerMove: (e) =>
+                                          TwoFingerActions.volume(
+                                            _twoFingers.move(
+                                              e.pointer,
+                                              e.position,
+                                            ),
                                           ),
-                                          child: switch (layout) {
-                                            HomeLayout.classic => ClassicBody(
-                                              key: key,
-                                              night: night,
-                                              pill: pill,
-                                            ),
-                                            HomeLayout.halo => HaloBody(
-                                              key: key,
-                                              night: night,
-                                              pill: pill,
-                                            ),
-                                            HomeLayout.calm => CalmBody(
-                                              key: key,
-                                              night: night,
-                                            ),
-                                            HomeLayout.dashboard =>
-                                              DashboardBody(
-                                                key: key,
-                                                night: night,
-                                                pill: pill,
-                                              ),
-                                            HomeLayout.sport => SportBody(
-                                              key: key,
-                                              night: night,
-                                            ),
-                                            HomeLayout.widgets => WidgetsBody(
-                                              key: key,
-                                              night: night,
-                                            ),
-                                            HomeLayout.minimal => MinimalBody(
-                                              key: key,
-                                              night: night,
-                                              pill: pill,
-                                            ),
-                                            HomeLayout.carMap =>
-                                              CarBesideMapBody(
-                                                key: key,
-                                                night: night,
-                                              ),
-                                            HomeLayout.parked => ParkedBody(
-                                              key: key,
-                                              night: night,
-                                            ),
-                                            HomeLayout.sideRail => SideRailBody(
-                                              key: key,
-                                              night: night,
-                                            ),
-                                            HomeLayout.ribbon => RibbonBody(
-                                              key: key,
-                                              night: night,
-                                            ),
-                                            HomeLayout.appsHome => AppsHomeBody(
-                                              key: key,
-                                              night: night,
-                                            ),
-                                            HomeLayout.mapFirst => MapFirstBody(
-                                              key: key,
-                                              night: night,
-                                            ),
-                                            HomeLayout.showroom => ShowroomBody(
-                                              key: key,
-                                              night: night,
-                                            ),
-                                            HomeLayout.twinDials =>
-                                              TwinDialsBody(
-                                                key: key,
-                                                night: night,
-                                              ),
-                                            HomeLayout.glassTrio =>
-                                              GlassTrioBody(
-                                                key: key,
-                                                night: night,
-                                              ),
-                                            HomeLayout.youtube => YoutubeBody(
-                                              key: key,
-                                              night: night,
-                                            ),
-                                            HomeLayout.cockpit => CockpitBody(
-                                              key: key,
-                                              night: night,
-                                              pill: pill,
-                                            ),
-                                            HomeLayout.neon => NeonBody(
-                                              key: key,
-                                              night: night,
-                                              pill: pill,
-                                            ),
-                                            HomeLayout.skyline => SkylineBody(
-                                              key: key,
-                                              night: night,
-                                              pill: pill,
-                                            ),
-                                            HomeLayout.sideDock => SideDockBody(
-                                              key: key,
-                                              night: night,
-                                              pill: pill,
-                                            ),
-                                          },
-                                        ),
-                                      ),
-                                      Positioned(
-                                        right: layout.fullScreen ? 18 : 0,
-                                        bottom: layout.fullScreen ? 100 : 0,
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.end,
+                                      onPointerUp: (e) =>
+                                          TwoFingerActions.track(
+                                            _twoFingers.up(e.pointer),
+                                          ),
+                                      onPointerCancel: (e) =>
+                                          _twoFingers.up(e.pointer),
+                                      child: GestureDetector(
+                                        behavior: HitTestBehavior.translucent,
+                                        onVerticalDragEnd: (d) {
+                                          final v = d.primaryVelocity ?? 0;
+                                          if (v.abs() < 500 ||
+                                              _twoFingers.used) {
+                                            return;
+                                          }
+                                          runGesture(
+                                            context,
+                                            v < 0 ? Swipe.up : Swipe.down,
+                                          );
+                                        },
+                                        onHorizontalDragEnd: (d) {
+                                          final v = d.primaryVelocity ?? 0;
+                                          if (v.abs() < 500 ||
+                                              _twoFingers.used) {
+                                            return;
+                                          }
+                                          runGesture(
+                                            context,
+                                            v < 0 ? Swipe.left : Swipe.right,
+                                          );
+                                        },
+                                        child: Stack(
                                           children: [
-                                            const _UpdatePill(),
-                                            if (!layout.fullScreen)
-                                              const _SetupPill(),
+                                            Positioned.fill(
+                                              child: AnimatedSwitcher(
+                                                duration: const Duration(
+                                                  milliseconds: 400,
+                                                ),
+                                                child: switch (layout) {
+                                                  HomeLayout.classic =>
+                                                    ClassicBody(
+                                                      key: key,
+                                                      night: night,
+                                                      pill: pill,
+                                                    ),
+                                                  HomeLayout.halo => HaloBody(
+                                                    key: key,
+                                                    night: night,
+                                                    pill: pill,
+                                                  ),
+                                                  HomeLayout.calm => CalmBody(
+                                                    key: key,
+                                                    night: night,
+                                                  ),
+                                                  HomeLayout.dashboard =>
+                                                    DashboardBody(
+                                                      key: key,
+                                                      night: night,
+                                                      pill: pill,
+                                                    ),
+                                                  HomeLayout.sport => SportBody(
+                                                    key: key,
+                                                    night: night,
+                                                  ),
+                                                  HomeLayout.widgets =>
+                                                    WidgetsBody(
+                                                      key: key,
+                                                      night: night,
+                                                    ),
+                                                  HomeLayout.minimal =>
+                                                    MinimalBody(
+                                                      key: key,
+                                                      night: night,
+                                                      pill: pill,
+                                                    ),
+                                                  HomeLayout.carMap =>
+                                                    CarBesideMapBody(
+                                                      key: key,
+                                                      night: night,
+                                                    ),
+                                                  HomeLayout.parked =>
+                                                    ParkedBody(
+                                                      key: key,
+                                                      night: night,
+                                                    ),
+                                                  HomeLayout.sideRail =>
+                                                    SideRailBody(
+                                                      key: key,
+                                                      night: night,
+                                                    ),
+                                                  HomeLayout.ribbon =>
+                                                    RibbonBody(
+                                                      key: key,
+                                                      night: night,
+                                                    ),
+                                                  HomeLayout.appsHome =>
+                                                    AppsHomeBody(
+                                                      key: key,
+                                                      night: night,
+                                                    ),
+                                                  HomeLayout.mapFirst =>
+                                                    MapFirstBody(
+                                                      key: key,
+                                                      night: night,
+                                                    ),
+                                                  HomeLayout.showroom =>
+                                                    ShowroomBody(
+                                                      key: key,
+                                                      night: night,
+                                                    ),
+                                                  HomeLayout.twinDials =>
+                                                    TwinDialsBody(
+                                                      key: key,
+                                                      night: night,
+                                                    ),
+                                                  HomeLayout.glassTrio =>
+                                                    GlassTrioBody(
+                                                      key: key,
+                                                      night: night,
+                                                    ),
+                                                  HomeLayout.youtube =>
+                                                    YoutubeBody(
+                                                      key: key,
+                                                      night: night,
+                                                    ),
+                                                  HomeLayout.cockpit =>
+                                                    CockpitBody(
+                                                      key: key,
+                                                      night: night,
+                                                      pill: pill,
+                                                    ),
+                                                  HomeLayout.neon => NeonBody(
+                                                    key: key,
+                                                    night: night,
+                                                    pill: pill,
+                                                  ),
+                                                  HomeLayout.skyline =>
+                                                    SkylineBody(
+                                                      key: key,
+                                                      night: night,
+                                                      pill: pill,
+                                                    ),
+                                                  HomeLayout.sideDock =>
+                                                    SideDockBody(
+                                                      key: key,
+                                                      night: night,
+                                                      pill: pill,
+                                                    ),
+                                                },
+                                              ),
+                                            ),
+                                            Positioned(
+                                              right: layout.fullScreen ? 18 : 0,
+                                              bottom: layout.fullScreen
+                                                  ? 100
+                                                  : 0,
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.end,
+                                                children: [
+                                                  const _UpdatePill(),
+                                                  if (!layout.fullScreen)
+                                                    const _SetupPill(),
+                                                ],
+                                              ),
+                                            ),
+                                            Positioned(
+                                              top: layout.fullScreen ? 56 : 0,
+                                              left: 0,
+                                              right: 0,
+                                              child: const Column(
+                                                children: [
+                                                  CarAlert(),
+                                                  NoticeBanner(),
+                                                ],
+                                              ),
+                                            ),
+                                            Positioned(
+                                              // Beside the dock that stands there.
+                                              left:
+                                                  layout == HomeLayout.sideDock
+                                                  ? MediaQuery.sizeOf(
+                                                          context,
+                                                        ).width *
+                                                        0.125
+                                                  : 0,
+                                              bottom: layout.fullScreen
+                                                  ? 100
+                                                  : 0,
+                                              child: const MessagePopup(),
+                                            ),
                                           ],
                                         ),
                                       ),
-                                      Positioned(
-                                        top: layout.fullScreen ? 56 : 0,
-                                        left: 0,
-                                        right: 0,
-                                        child: const Column(
-                                          children: [
-                                            CarAlert(),
-                                            NoticeBanner(),
-                                          ],
-                                        ),
-                                      ),
-                                      Positioned(
-                                        // Beside the dock that stands there.
-                                        left: layout == HomeLayout.sideDock
-                                            ? MediaQuery.sizeOf(context).width *
-                                                  0.125
-                                            : 0,
-                                        bottom: layout.fullScreen ? 100 : 0,
-                                        child: const MessagePopup(),
-                                      ),
-                                    ],
+                                    ),
                                   ),
-                                ),
-                              ),
-                            ),
-                            // Side rail has its own dock standing on the right;
-                            // Apps home and Parked show the dock's apps as a grid.
-                            if (!layout.fullScreen &&
-                                layout != HomeLayout.sideRail &&
-                                layout != HomeLayout.appsHome &&
-                                layout != HomeLayout.parked) ...[
-                              const SizedBox(height: 10),
-                              layout == HomeLayout.calm
-                                  ? const HaloDock()
-                                  : const ClassicDock(),
-                            ],
-                          ],
-                        );
-                      },
-                    ),
+                                  // Side rail has its own dock standing on the right;
+                                  // Apps home and Parked show the dock's apps as a grid.
+                                  if (!layout.fullScreen &&
+                                      layout != HomeLayout.sideRail &&
+                                      layout != HomeLayout.appsHome &&
+                                      layout != HomeLayout.parked) ...[
+                                    const SizedBox(height: 10),
+                                    layout == HomeLayout.calm
+                                        ? const HaloDock()
+                                        : const ClassicDock(),
+                                  ],
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ],
@@ -508,6 +550,19 @@ class _UpdatePillState extends State<_UpdatePill> {
   }
 }
 
+/// One side of the top bar: its share of the width, shrunk to fit.
+class _Side extends StatelessWidget {
+  const _Side({required this.alignment, required this.child});
+
+  final Alignment alignment;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: FittedBox(fit: BoxFit.scaleDown, alignment: alignment, child: child),
+  );
+}
+
 class _TopBar extends StatefulWidget {
   const _TopBar({this.compact = false});
 
@@ -549,13 +604,15 @@ class _TopBarState extends State<_TopBar> {
     final t = Theme.of(context).textTheme;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final s = AppSettings.instance;
+    // Left and right take equal room, so the clock stays in the middle;
+    // on a narrow screen they shrink instead of running under the clock.
     return SizedBox(
       height: 64,
-      child: Stack(
-        alignment: Alignment.center,
+      child: Row(
+        spacing: 16,
         children: [
           // Left: home button + greeting
-          Align(
+          _Side(
             alignment: Alignment.centerLeft,
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -613,7 +670,7 @@ class _TopBarState extends State<_TopBar> {
             ],
           ),
           // Right: radio, search, theme pill
-          Align(
+          _Side(
             alignment: Alignment.centerRight,
             child: Row(
               mainAxisSize: MainAxisSize.min,

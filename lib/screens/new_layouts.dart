@@ -490,12 +490,18 @@ class _AppGrid extends StatelessWidget {
               children: [
                 for (var j = i; j < i + columns; j++)
                   Expanded(
+                    // A quarter bigger, but fitted to the cell first, so
+                    // neighbours' names never run into each other.
                     child: j < tiles.length
-                        ? FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Transform.scale(
-                              scale: 1.25,
-                              child: tiles[j],
+                        ? Transform.scale(
+                            scale: 1.25,
+                            child: FractionallySizedBox(
+                              widthFactor: 0.8,
+                              heightFactor: 0.8,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: tiles[j],
+                              ),
                             ),
                           )
                         : const SizedBox(),

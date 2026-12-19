@@ -210,14 +210,20 @@ class _SectionTile extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.16),
-                  shape: BoxShape.circle,
+              // Smaller on short screens (800x480), so the name still fits.
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Container(
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.16),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(section.icon, color: accent, size: 32),
+                  ),
                 ),
-                child: Icon(section.icon, color: accent, size: 32),
               ),
               const SizedBox(height: 12),
               Text(

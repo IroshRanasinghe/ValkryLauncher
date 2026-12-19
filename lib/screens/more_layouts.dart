@@ -544,13 +544,17 @@ class _SportStats extends StatelessWidget {
             children: [
               CardLabel(label),
               const SizedBox(height: 4),
-              Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: t.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  fontStyle: FontStyle.italic,
+              // Smaller rather than cut off ("12.4 …") on narrow screens.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  style: t.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    fontStyle: FontStyle.italic,
+                  ),
                 ),
               ),
             ],
