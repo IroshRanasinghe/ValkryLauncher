@@ -76,6 +76,22 @@ void main() {
     expect(r.points, [(6.9, 79.9), (6.9003, 79.9)]);
   });
 
+  // Field report (1.0.7, rk3326 head unit): a drive with no usable GPS fix
+  // is saved every minute; the second save of an empty route threw
+  // "RangeError (end): Invalid value: Not greater than or equal to 0: -1".
+  test('an empty route can be saved again and again', () {
+    final r = RouteRecorder();
+    expect(r.encode(), '');
+    expect(r.encode(), '');
+    expect(r.encode(), '');
+    final t0 = DateTime(2026, 12, 19, 1, 34);
+    r
+      ..add(6.9, 79.9, 5, t0)
+      ..add(6.9003, 79.9, 5, t0.add(const Duration(seconds: 5)));
+    expect(decodeRoute(r.encode()), [(6.9, 79.9), (6.9003, 79.9)]);
+    expect(RouteRecorder('').encode(), '');
+  });
+
   test('a long winding drive stays small and close to the road', () {
     final r = RouteRecorder();
     final road = [

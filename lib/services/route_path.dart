@@ -116,7 +116,9 @@ class RouteRecorder {
 
   void _simplify() {
     _line = [..._line.take(_tidy), ...simplifyRoute(_line.sublist(_tidy))];
-    _tidy = _line.length - 1;
+    // The last point starts the next stretch. An empty route (no usable GPS
+    // fix yet) has none: -1 here made the next save throw a RangeError.
+    _tidy = max(0, _line.length - 1);
   }
 
   String encode() {
