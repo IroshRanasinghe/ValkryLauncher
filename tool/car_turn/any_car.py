@@ -45,7 +45,8 @@ import argparse, os, re, sys, zipfile
 import multiprocessing as mp
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy.ndimage import gaussian_filter1d as G, median_filter, distance_transform_edt, label
+from scipy.ndimage import (gaussian_filter1d as G, gaussian_filter, median_filter,
+                           distance_transform_edt, label, binary_fill_holes)
 
 # Every picture is 1200 x 474, as the app's Aqua: the car as long as fits, standing on the bottom.
 W, H, LEN, PAD, SC = 1200, 474, 1176, 4, 2   # size, longest car, margin, supersampling
@@ -115,6 +116,35 @@ def crop(im):
     return im.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
 
 
+def fill_holes(im):
+    """Small see-through holes inside the car, left where its background was
+    cut out (a shiny mirror, a gap between spokes): filled with the colours
+    around them. Seen through, they show the screen behind, and one in a rim
+    goes round with it. Returns the picture and how many were filled."""
+    a = np.asarray(im).astype(np.float32)
+    m = a[..., 3] > SOLID
+    parts, n = label(binary_fill_holes(m) & ~m)
+    if not n:
+        return im, 0
+    small = np.bincount(parts.ravel()) < .002 * m.sum()
+    small[0] = False
+    fill = small[parts]
+    if not fill.any():
+        return im, 0
+    ys, xs = np.where(fill)
+    y0, y1, x0, x1 = max(ys.min() - 8, 0), ys.max() + 9, max(xs.min() - 8, 0), xs.max() + 9
+    b, f, k = a[y0:y1, x0:x1].copy(), fill[y0:y1, x0:x1], m[y0:y1, x0:x1]
+    i = distance_transform_edt(~k, return_distances=False, return_indices=True)
+    rgb = b[..., :3][i[0], i[1]]
+    for _ in range(12):               # smooth the nearest colours across each hole
+        rgb = np.where(f[..., None], gaussian_filter(rgb, (1.5, 1.5, 0)), rgb)
+    b[..., :3] = np.where(f[..., None], rgb, b[..., :3])
+    b[..., 3] = np.where(f, 255, b[..., 3])
+    a = a.copy()
+    a[y0:y1, x0:x1] = b
+    return Image.fromarray(a.round().astype(np.uint8), 'RGBA'), int(small.sum())
+
+
 def load_all(folder, rep):
     rep.head('Pictures')
     ims = {}
@@ -150,6 +180,9 @@ def load_all(folder, rep):
                 continue
         if min(im.size) < 300:
             rep.note(f'{what}: small picture ({im.size[0]}x{im.size[1]}); 1200 wide or more looks best')
+        im, holes = fill_holes(im)
+        if holes:
+            rep.note(f'{what}: {holes} small see-through hole{"s" if holes > 1 else ""} in the car filled in')
         ims[name] = im
         rep.ok(f'{what}: {im.size[0]}x{im.size[1]}, background removed')
     return ims
@@ -185,6 +218,18 @@ def top_body(tw):
     return float(tw[len(tw) // 2:].max())
 
 
+def bump(t):
+    """How long a narrow part sticking out of one end is (a spare wheel on the
+    tailgate, a tow bar), from that end's top widths divided by the body's.
+    0 when the end just rounds off."""
+    n = len(t)
+    full = np.where(t >= .65)[0]
+    k = int(full[0]) if len(full) else 0
+    if k < n * .02 or np.median(t[k // 2:k]) > .55:
+        return 0
+    return k
+
+
 def find_wheels(m):
     """The two tyres in a side mask (car pointing right): where the car reaches
     lower than its sill. Returns [(x, y, r)] rear first, in the mask's pixels."""
@@ -207,20 +252,84 @@ def find_wheels(m):
         cx, deep = float(np.mean(lowest)), bottom - sill
         if deep < 2:
             return None
-        # the circle from the tyre's round bottom only: higher up, a running
-        # board or a bumper hanging below the sill would make the tyre too wide
-        rs = []
-        for f in (.25, .4, .55, .7):
-            h = deep * f
-            i = j = int(round(cx))
-            while i > x1 and low[i - 1] >= bottom - h:
+        # a circle fitted to the tyre's two sides below the sill: not its
+        # bottom, where the shadow on the ground makes it look wider, nor just
+        # under the sill, where a running board or a bumper can hang down
+        xs, ys = [], []
+        c = int(round(cx))
+        for y in range(int(sill + .2 * deep), int(bottom - .3 * deep)):
+            if not m[y, c]:
+                continue
+            i = j = c
+            while i > 0 and m[y, i - 1]:
                 i -= 1
-            while j < x2 and low[j + 1] >= bottom - h:
+            while j < w - 1 and m[y, j + 1]:
                 j += 1
-            half = (j - i) / 2
-            rs.append((half * half + h * h) / (2 * h))
-        r = float(np.median(rs))
-        out.append((cx, float(bottom - r), r))
+            xs += [i, j]
+            ys += [y, y]
+        xs, ys = np.array(xs, float), np.array(ys, float)
+        if len(xs) < 6:
+            return None
+        A = np.c_[2 * xs, 2 * ys, np.ones(len(xs))]
+        (fx, fy, c0), *_ = np.linalg.lstsq(A, xs * xs + ys * ys, rcond=None)
+        r = float(np.sqrt(c0 + fx * fx + fy * fy))
+        out.append((float(fx), float(fy), r))
+    return out
+
+
+def circle(xs, ys):
+    """The circle through points, least squares: (x, y, r)."""
+    A = np.c_[2 * xs, 2 * ys, np.ones(len(xs))]
+    (fx, fy, c0), *_ = np.linalg.lstsq(A, xs * xs + ys * ys, rcond=None)
+    return float(fx), float(fy), float(np.sqrt(c0 + fx * fx + fy * fy))
+
+
+def on_rims(im, wheels):
+    """Each wheel centred on its rim: the app turns the rim about this point,
+    and a few pixels off it goes round off-centre, its own edge showing beside
+    it. The tyre's outline can't give it: the arch above and the shadow below
+    blur it. The rim's bright edge against the black tyre is sharp. The tyre's
+    size is then from that centre down to its bottom. Wheels whose rim can't
+    be told from the tyre (dark rims) are left as they are."""
+    a = np.asarray(im).astype(np.float32)
+    luma = a[..., :3] @ np.array([.299, .587, .114], np.float32)
+    m = a[..., 3] > SOLID
+    h, w = luma.shape
+    out = []
+    for x, y, r in wheels:
+        t = np.linspace(0, 2 * np.pi, 360, endpoint=False)
+        d = np.linspace(.25, 1.05, 160) * r
+        px = np.clip((x + np.outer(np.cos(t), d)).round().astype(int), 0, w - 1)
+        py = np.clip((y + np.outer(np.sin(t), d)).round().astype(int), 0, h - 1)
+        v = luma[py, px]
+        rim, tyre = np.percentile(v[:, :40], 90), np.median(v[:, -30:])
+        if rim - tyre < 40:
+            out.append((x, y, r))
+            continue
+        mid = (rim + tyre) / 2
+        xs, ys = [], []
+        for i in range(len(t)):
+            hi = np.where(v[i] > mid)[0]
+            # the outermost bright point, with only dark tyre past it
+            if len(hi) and v[i, hi.max() + 1:].max(initial=0) < mid and hi.max() < len(d) - 5:
+                xs.append(px[i, hi.max()])
+                ys.append(py[i, hi.max()])
+        xs, ys = np.array(xs, float), np.array(ys, float)
+        if len(xs) < 90:
+            out.append((x, y, r))
+            continue
+        for _ in range(4):            # drop what isn't on the edge: a spoke, a letter on the tyre
+            cx, cy, rr = circle(xs, ys)
+            res = np.abs(np.hypot(xs - cx, ys - cy) - rr)
+            keep = res < max(2.5 * np.median(res), 1)
+            xs, ys = xs[keep], ys[keep]
+        cx, cy, rr = circle(xs, ys)
+        cols = m[:, max(int(cx - .1 * r), 0):int(cx + .1 * r) + 1]
+        bottom = np.where(cols.any(1))[0].max()
+        if len(xs) < 90 or not .4 * r < rr < .9 * r or np.hypot(cx - x, cy - y) > .2 * r:
+            out.append((x, y, r))
+            continue
+        out.append((cx, cy, float(bottom - cy)))
     return out
 
 
@@ -319,6 +428,8 @@ def check(ims, rep):
         elif d > 25:
             rep.note(f'{what}: colour a little different from the right side')
     rep.ok('colours compared')
+    if wr:
+        wr = on_rims(R.resize(size), wr)
     return c, wr
 
 
@@ -373,8 +484,14 @@ class Car:
         n = len(tw)
         body = top_body(tw)
         cut = int(n * .3)
-        tf = np.minimum(np.maximum.accumulate(tw[:cut]) / body, 1)
-        tr = np.minimum(np.maximum.accumulate(tw[::-1][:cut]) / body, 1)
+        # a narrow part sticking out of an end is shaped on its own, where it
+        # is; the rows that end before it round off like the rest of the body
+        ef, er = np.minimum(tw / body, 1), np.minimum(tw[::-1] / body, 1)
+        kf, kr = bump(ef), bump(er)
+        self.bf, self.br = kf * self.L / n, kr * self.L / n
+        self.Pf, self.Pr = ef[:max(kf, 2)], er[:max(kr, 2)]
+        tf = np.minimum(np.maximum.accumulate(tw[kf:kf + cut]) / body, 1)
+        tr = np.minimum(np.maximum.accumulate(tw[::-1][kr:kr + cut]) / body, 1)
         self.Tf, self.Tr = G(tf, 1), G(tr, 1)
         self.dt = np.arange(cut) * self.L / n
 
@@ -477,7 +594,13 @@ def build(car, r):
         f = np.clip((x - a) / max(b - a, 1), 0, 1)
         F = np.maximum(Fr * (1 - f) + Ff * f, 1)
         K = np.interp(hz, [.3, .45, .6], [2.4, 1.6, 1.3])   # the cabin is rounder than the bumpers
-        y = F * np.minimum(car.tf((b - x) * K), car.tr((x - a) * K))
+        rear, front = car.x0 + car.br, car.x0 + car.L - car.bf
+        y = F * np.minimum(car.tf((min(b, front) - x).clip(0) * K),
+                           car.tr((x - max(a, rear)).clip(0) * K))
+        for d, size, P_ in ((x - car.x0, car.br, car.Pr), (car.x0 + car.L - x, car.bf, car.Pf)):
+            if size:
+                inb = d < size
+                y[inb] = np.minimum(y[inb], F[inb] * np.interp(d[inb], np.linspace(0, size, len(P_)), P_))
         P = np.r_[np.c_[x, y], np.c_[x[::-1], -y[::-1]], [[x[0], y[0]]]]
         P = dense(P)
         N = normals(P, 14)
@@ -610,19 +733,47 @@ def sheet(pairs, path):
 
 
 # ---------------------------------------------------------------- the car file
-TYRE = 1.32   # tyre to rim, as MovingPhoto.tyre in the app
+TYRE = 1.32   # tyre to rim when the rim can't be seen, as MovingPhoto.tyre in the app
+
+
+def tyre_to_rim(side, wheels):
+    """How much bigger the tyre is than the rim, from the side picture: the
+    rim is the bright disc in the middle, the tyre the dark ring around it.
+    The app turns only the rim; a tall tyre wall turned with it shows a seam."""
+    a = np.asarray(side).astype(np.float32)
+    luma = a[..., :3] @ np.array([.299, .587, .114], np.float32)
+    seen = []
+    for x, y, r in wheels:
+        t = np.linspace(0, 2 * np.pi, 360, endpoint=False)
+        rs = np.linspace(.2, .98, 80) * r
+        px = np.clip(((x + np.outer(rs, np.cos(t))) * SC).astype(int), 0, a.shape[1] - 1)
+        py = np.clip(((y + np.outer(rs, np.sin(t))) * SC).astype(int), 0, a.shape[0] - 1)
+        # the brightest at each radius: the spokes and the rim's edge, not the
+        # dark gaps between the spokes
+        ring = np.percentile(luma[py, px], 90, axis=1)
+        rim, tyre = np.median(ring[:20]), np.median(ring[-15:])
+        if rim - tyre < 40:
+            continue                                  # dark rims: can't tell them apart
+        inside = np.where(ring > (rim + tyre) / 2)[0]
+        # a little into the plain black tyre, so no part of the rim stays put
+        seen.append(r / (rs[inside.max()] + .03 * r))
+    if not seen:
+        return TYRE
+    return float(np.clip(np.median(seen), 1.15, 2.2))
 
 
 def pack(name, year, right):
     """One file with everything the app needs: <name>.car, a zip."""
+    tyre = tyre_to_rim(CAR.views['side'], CAR.wheels)
     wheels = []
     for x, y, r in CAR.wheels:
-        wheels += [x / W, y / CAR.H, r / TYRE / W]
+        wheels += [x / W, y / CAR.H, r / tyre / W]
     colour = '#%02x%02x%02x' % tuple(int(v) for v in median_colour(right))
     info = ['Car Launcher 3D car', f'Name: {name}']
     if year:
         info.append(f'Year: {year}')
-    info += ['Wheels: ' + ' '.join(f'{v:.4f}' for v in wheels), f'Colour: {colour}']
+    info += ['Wheels: ' + ' '.join(f'{v:.4f}' for v in wheels), f'Tyre: {tyre:.3f}',
+             f'Colour: {colour}']
     slug = re.sub(r'[^a-z0-9]+', '_', f'{name} {year or ""}'.lower()).strip('_')
     path = os.path.join(OUT, slug + '.car')
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_STORED) as z:

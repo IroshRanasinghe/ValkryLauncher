@@ -22,6 +22,7 @@ class ListedCar {
     this.lamps = false,
     this.colour,
     this.left = false,
+    this.tyre,
   });
 
   /// Never changes once sold: licence files and settings keep it.
@@ -67,6 +68,11 @@ class ListedCar {
   /// Has its own left-side picture (left.webp, pointing right like the
   /// right side) instead of the right side mirrored.
   final bool left;
+
+  /// How much bigger the tyre is than the rim, for a car file measured from
+  /// its photo: a car with tall tyre walls turns only its rim. Null for the
+  /// usual share, MovingPhoto.tyre.
+  final double? tyre;
 
   String get name => '$brand $model';
   String get label => from == 0
@@ -246,6 +252,7 @@ ListedCar? fileCar(String folder, String text) {
     (field('Colour') ?? '').replaceFirst('#', ''),
     radix: 16,
   );
+  final tyre = double.tryParse(field('Tyre') ?? '');
   if (name == null || name.isEmpty || wheels == null || wheels.length != 6) {
     return null;
   }
@@ -264,5 +271,6 @@ ListedCar? fileCar(String folder, String text) {
     turnPaints: const {'car'},
     colour: 0xff000000 | (colour ?? 0x808080),
     left: true,
+    tyre: tyre != null && tyre >= 1.1 && tyre <= 2.5 ? tyre : null,
   );
 }

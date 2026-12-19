@@ -41,6 +41,14 @@ void main() {
       expect(car.rims || car.lamps, isFalse);
     });
 
+    test('its tyre to rim size, when the file has one', () {
+      expect(fileCar('/x', info)!.tyre, isNull);
+      final tall = info.replaceFirst('Colour:', 'Tyre: 1.877\nColour:');
+      expect(fileCar('/x', tall)!.tyre, 1.877);
+      final silly = info.replaceFirst('Colour:', 'Tyre: 9\nColour:');
+      expect(fileCar('/x', silly)!.tyre, isNull);
+    });
+
     test('a year is not needed', () {
       final car = fileCar('/x', info.replaceFirst('Year: 2015\n', ''))!;
       expect(car.label, 'Toyota Vitz');

@@ -432,6 +432,7 @@ class CarView extends StatelessWidget {
               wheelAngle: motion.wheelAngle,
               pitch: motion.pitch,
               lift: motion.lift,
+              tyreShare: paint.car.tyre ?? MovingPhoto.tyre,
             ),
           ],
         );

@@ -91,11 +91,16 @@ class MovingPhoto extends StatelessWidget {
     required this.wheelAngle,
     required this.pitch,
     required this.lift,
+    this.tyreShare = tyre,
   });
 
   final ImageProvider image;
   final CarWheels wheels;
   final bool flip;
+
+  /// How much bigger the tyre is than the rim on this photo: [tyre] unless
+  /// the car was measured.
+  final double tyreShare;
 
   /// Radians, clockwise as seen on screen.
   final double wheelAngle;
@@ -108,7 +113,17 @@ class MovingPhoto extends StatelessWidget {
 
   // Compared with the rim: the tyre around it, and the well around that.
   static const tyre = 1.32;
-  static const _well = 1.65;
+  static const _well = 1.65 / tyre; // compared with the tyre
+
+  /// The tyre is cut out of the body a little bigger than it is: its soft
+  /// edge then stays with the tyre, instead of riding up and down with the
+  /// body as a thin ring beside it.
+  static const edge = 1.04;
+
+  /// How far past the tyre its still picture reaches, under the body. More
+  /// than [edge], so the hole never slides off it, showing the background,
+  /// as the body moves.
+  static const _under = 1.12;
 
   @override
   Widget build(BuildContext context) {
@@ -127,8 +142,10 @@ class MovingPhoto extends StatelessWidget {
               child: LayoutBuilder(
                 builder: (context, box) {
                   final size = box.biggest;
-                  Widget disc(PhotoWheel w, double share, double angle) {
-                    final c = w.centerIn(size), r = w.radiusIn(size) * share;
+                  Widget disc(PhotoWheel w, bool well, double angle) {
+                    final c = w.centerIn(size);
+                    final t = w.radiusIn(size) * tyreShare;
+                    final r = well ? t * _well : w.radiusIn(size);
                     return Positioned(
                       left: c.dx - r,
                       top: c.dy - r,
@@ -138,7 +155,7 @@ class MovingPhoto extends StatelessWidget {
                         center: c,
                         radius: r,
                         angle: angle,
-                        tyre: share == _well ? w.radiusIn(size) * tyre : null,
+                        tyre: well ? t * _under : null,
                       ),
                     );
                   }
@@ -146,8 +163,9 @@ class MovingPhoto extends StatelessWidget {
                   return Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      for (final w in wheels.both) disc(w, _well, 0),
-                      for (final w in wheels.both) disc(w, 1, wheelAngle * way),
+                      for (final w in wheels.both) disc(w, true, 0),
+                      for (final w in wheels.both)
+                        disc(w, false, wheelAngle * way),
                     ],
                   );
                 },
@@ -160,7 +178,7 @@ class MovingPhoto extends StatelessWidget {
                 // Turns about the middle of the axles.
                 alignment: Alignment(a.x + b.x - 1, a.y + b.y - 1),
                 child: ClipPath(
-                  clipper: _TyreHoles(wheels),
+                  clipper: _TyreHoles(wheels, tyreShare),
                   child: Image(
                     image: image,
                     gaplessPlayback: true,
@@ -178,8 +196,9 @@ class MovingPhoto extends StatelessWidget {
 }
 
 class _TyreHoles extends CustomClipper<Path> {
-  _TyreHoles(this.wheels);
+  _TyreHoles(this.wheels, this.tyre);
   final CarWheels wheels;
+  final double tyre;
 
   @override
   Path getClip(Size size) {
@@ -190,7 +209,7 @@ class _TyreHoles extends CustomClipper<Path> {
       p.addOval(
         Rect.fromCircle(
           center: w.centerIn(size),
-          radius: w.radiusIn(size) * MovingPhoto.tyre,
+          radius: w.radiusIn(size) * tyre * MovingPhoto.edge,
         ),
       );
     }
@@ -198,5 +217,5 @@ class _TyreHoles extends CustomClipper<Path> {
   }
 
   @override
-  bool shouldReclip(_TyreHoles old) => old.wheels != wheels;
+  bool shouldReclip(_TyreHoles old) => old.wheels != wheels || old.tyre != tyre;
 }
